@@ -177,10 +177,14 @@ export function applyOverflow(game: Game, actor: Actor, rec: Rec) {
 export function driftActor(game: Game, actor: Actor, dmins: number) {
   const bucket = pNum(tuningRec(game.content, 'field'), 'logNeedBucket')
   const sleeping = actor.busy?.kind === 'care' && actor.busy.payload.category === 'sleep'
+  const sleepCare = sleeping ? findCare(game.content, actor.busy?.payload.category ?? '', actor.busy?.payload.mode ?? '') : undefined
   for (const rec of needRecords(game.content)) {
-    if (rec.id === 'fatigue' && sleeping) continue
+    let per = pNum(rec, 'perGameHour')
+    if (rec.id === 'fatigue' && sleeping) {
+      per = typeof sleepCare?.params.fatiguePerHour === 'number' ? sleepCare.params.fatiguePerHour : 0
+    }
     const before = actor.needs[rec.id] ?? pNum(rec, 'initial')
-    const next = clamp(before + (pNum(rec, 'perGameHour') * dmins) / 60, pNum(rec, 'min'), pNum(rec, 'max'))
+    const next = clamp(before + (per * dmins) / 60, pNum(rec, 'min'), pNum(rec, 'max'))
     actor.needs[rec.id] = next
     if (Math.floor(before / bucket) !== Math.floor(next / bucket)) {
       game.log('need', `${actor.name} ${rec.name} ${before.toFixed(0)}→${next.toFixed(0)}`)
@@ -200,6 +204,30 @@ export function driftActor(game: Game, actor: Actor, dmins: number) {
     }
   }
   if (hpPer) actor.hp += (hpPer * dmins) / 60
+  applyRegen(game, actor, dmins)
+}
+
+function applyRegen(game: Game, actor: Actor, dmins: number) {
+  const tune = game.content.tuning.get('regen')
+  if (!tune || actor.hp >= actor.maxHp - 0.05) return
+  const hunger = actor.needs.hunger ?? 0
+  const thirst = actor.needs.thirst ?? 0
+  if (hunger <= pNum(tune, 'minHunger') || thirst <= pNum(tune, 'minThirst')) return
+  const gain = Math.min(actor.maxHp - actor.hp, (pNum(tune, 'hpPerHour') * dmins) / 60)
+  if (gain <= 0) return
+  const before = actor.hp
+  actor.hp += gain
+  const hungerRec = game.content.needs.get('hunger')
+  const thirstRec = game.content.needs.get('thirst')
+  if (hungerRec) {
+    actor.needs.hunger = clamp(hunger - gain * pNum(tune, 'hungerPerHp'), pNum(hungerRec, 'min'), pNum(hungerRec, 'max'))
+  }
+  if (thirstRec) {
+    actor.needs.thirst = clamp(thirst - gain * pNum(tune, 'thirstPerHp'), pNum(thirstRec, 'min'), pNum(thirstRec, 'max'))
+  }
+  if (Math.floor(actor.hp) !== Math.floor(before)) {
+    game.log('need', `${actor.name} 体力 ${before.toFixed(0)}→${actor.hp.toFixed(0)}（満腹と水分を使って回復）`)
+  }
 }
 
 export function collapseReason(game: Game, actor: Actor): string | null {

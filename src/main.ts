@@ -63,6 +63,8 @@ function bindInput(game: Game, view: View) {
       if (e.code === 'KeyX') game.perform('combat_defend')
       if (e.code === 'KeyV') game.perform('combat_flee')
       if (e.code === 'KeyE') game.performPrimary()
+    } else if (game.state.buildMode && e.code === 'KeyQ') {
+      game.cycleBuildRotation()
     } else if (e.code === 'KeyE' && game.state.buildMode) {
       const cell = view.hoveredCell()
       if (cell) game.placeAt(game.state.selectedBuilding, cell.gx, cell.gz, game.state.buildEdge)
@@ -100,15 +102,16 @@ function bindInput(game: Game, view: View) {
     moved += Math.abs(dx) + Math.abs(dy)
     lx = e.clientX
     ly = e.clientY
-    camYaw += dx * 0.005
+    if (game.state.mode !== 'field') return
+    camYaw -= dx * 0.005
     camPitch = Math.max(0.25, Math.min(1.15, camPitch + dy * 0.005))
   })
 }
 
 function applyHold(game: Game, _view: View, dt: number) {
   if (game.state.mode === 'field') {
-    if (keys.has('ArrowLeft')) camYaw -= dt * 1.4
-    if (keys.has('ArrowRight')) camYaw += dt * 1.4
+    if (keys.has('ArrowLeft')) camYaw += dt * 1.4
+    if (keys.has('ArrowRight')) camYaw -= dt * 1.4
   }
   if (game.state.mode !== 'field') return
   let ix = 0

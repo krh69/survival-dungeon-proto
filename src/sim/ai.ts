@@ -67,6 +67,7 @@ export function decide(game: Game, actor: Actor) {
     go(game, actor, bowelToilet, `care:relief:bowels:${bowelToilet.uid}`, '大便器を使う')
     return
   }
+  if (actor.bodyTemp < num('warmBelowTemp') && hasDirtyWater(game, actor) && boilDirty(game, actor)) return
   if (actor.needs.thirst <= num('drinkBelowThirst')) {
     if (game.canDrink(actor)) {
       setGoal(game, actor, '清水を飲む')
@@ -177,4 +178,38 @@ export function decide(game: Game, actor: Actor) {
   actor.aiTargetUid = game.player.id
   actor.aiTargetPos = null
   actor.aiAction = null
+}
+
+function hasDirtyWater(game: Game, actor: Actor): boolean {
+  return Object.entries(actor.water.contentsMl).some(([id, ml]) => {
+    const rec = game.content.consumables.get(id)
+    return ml > 0 && rec?.params.drinkable === false
+  })
+}
+
+function boilDirty(game: Game, actor: Actor): boolean {
+  const recipe = [...game.content.recipes.values()].find((r) => r.category === 'process_liquid')
+  if (!recipe) return false
+  const lit = nearest(game.buildingsWith('boil').filter((e) => e.lit), actor.pos)
+  if (lit) {
+    go(game, actor, lit, `craft:${recipe.id}:${lit.uid}`, '汚水を沸かす')
+    return true
+  }
+  const station = nearest(game.buildingsWith('boil'), actor.pos)
+  if (!station) return false
+  const def = game.content.buildings.get(station.defId)
+  const fuel = def && typeof def.params.fuelItem === 'string' ? def.params.fuelItem : ''
+  if (!fuel) return false
+  if (countOf(actor.inventory, fuel) > 0) {
+    go(game, actor, station, `fuel:${station.uid}`, '焚火に薪をくべてから沸かす')
+    return true
+  }
+  if (game.state.stash.some((s) => s.id === fuel && s.n > 0)) {
+    const stash = nearest(game.objectsByCategory('stash'), actor.pos)
+    if (stash) {
+      go(game, actor, stash, `stash_take:${fuel}`, '沸かすための薪を取る')
+      return true
+    }
+  }
+  return false
 }

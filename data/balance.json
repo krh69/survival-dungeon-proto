@@ -9,7 +9,7 @@
       "flavor": "1倍速で、ゲーム内1分が実時間1秒。倍率は世界の進みにだけ掛かる。",
       "params": {
         "gameMinutesPerRealSecondAt1x": 1,
-        "defaultTimeScale": 8,
+        "defaultTimeScale": 2,
         "startHour": 8,
         "startDay": 1
       }
@@ -51,6 +51,19 @@
         "reviveFatigueMax": 40,
         "reviveUrgeMax": 20,
         "reviveBodyTemp": 36.2
+      }
+    },
+    {
+      "id": "tune_regen",
+      "name": "自然回復",
+      "category": "regen",
+      "flavor": "満腹と水分が残っているあいだ、体力がゆっくり戻る。その分だけ満腹と水分を使う。",
+      "params": {
+        "hpPerHour": 4,
+        "hungerPerHp": 0.35,
+        "thirstPerHp": 0.45,
+        "minHunger": 25,
+        "minThirst": 25
       }
     }
   ]

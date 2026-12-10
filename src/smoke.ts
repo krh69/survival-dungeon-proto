@@ -252,6 +252,21 @@ function main() {
   g.teleport('companion', fire.pos.x + 8, fire.pos.z + 8)
   g.advance(6)
   check(hasLog(g, '焚火で暖を取る'), 'companion warms at fire')
+  fire.lit = false
+  fire.fuelMin = 0
+  g.give('companion', 'wood', 1)
+  g.companion.water.contentsMl = { dirty_water: 400 }
+  g.setNeed('companion', 'hunger', 90)
+  g.setNeed('companion', 'thirst', 90)
+  g.setNeed('companion', 'bladder', 0)
+  g.setNeed('companion', 'bowels', 0)
+  g.setNeed('companion', 'fatigue', 0)
+  g.setBodyTemp('companion', 34)
+  g.companion.busy = null
+  g.teleport('companion', fire.pos.x + 0.4, fire.pos.z)
+  g.advance(20)
+  check((g.companion.water.contentsMl.clean_water ?? 0) > 0, `companion boils dirty water ${g.companion.water.contentsMl.clean_water ?? 0}`)
+  check(hasLog(g, '沸'), 'companion boil is logged')
 
   const away = g.player.bodyTemp
   g.setHour(0)
@@ -273,7 +288,9 @@ function main() {
 
   g.setNeed('player', 'fatigue', 80)
   g.perform('care:sleep:nap')
-  g.advance(70)
+  g.advance(15)
+  check(g.player.needs.fatigue < 80 && g.player.needs.fatigue > 70, `fatigue recovers during sleep ${g.player.needs.fatigue}`)
+  g.advance(55)
   check(g.player.needs.fatigue < 75 && g.player.needs.fatigue > 45, `nap is partial fatigue ${g.player.needs.fatigue}`)
   g.setHour(22)
   g.setNeed('player', 'hunger', 90)
@@ -286,6 +303,30 @@ function main() {
   g.advance(520)
   check(g.clock().hour === 6, `bed sleep reaches morning, hour ${g.clock().hour}`)
   check(g.player.needs.fatigue < 20, `bed sleep restores fatigue ${g.player.needs.fatigue}`)
+  g.player.hp = 10
+  g.setNeed('player', 'hunger', 80)
+  g.setNeed('player', 'thirst', 80)
+  g.advance(30)
+  check(g.player.hp > 11, `regen raises hp ${g.player.hp}`)
+  check(g.player.needs.hunger < 80 && g.player.needs.thirst < 80, `regen spends hunger ${g.player.needs.hunger} thirst ${g.player.needs.thirst}`)
+  g.player.hp = 10
+  g.setNeed('player', 'hunger', 10)
+  g.setNeed('player', 'thirst', 80)
+  const starved = g.player.hp
+  g.advance(30)
+  check(g.player.hp <= starved + 0.2, `regen waits for fullness ${g.player.hp}`)
+  const woodBefore = g.companion.inventory.find((s) => s.id === 'wood')?.n ?? 0
+  g.give('player', 'berry', 1)
+  g.teleport('player', g.companion.pos.x + 0.5, g.companion.pos.z)
+  check(g.transferItem('player', 'companion', 'berry'), 'give berry to companion')
+  const stash = g.objectsByCategory('stash')[0]
+  g.give('player', 'wood', 1)
+  g.teleport('player', stash.pos.x + 0.4, stash.pos.z)
+  check(g.transferItem('player', 'stash', 'wood'), 'store wood')
+  check(g.state.stash.some((s) => s.id === 'wood' && s.n > 0), 'stash received wood')
+  check((g.companion.inventory.find((s) => s.id === 'wood')?.n ?? 0) === woodBefore, 'companion wood unchanged by the store')
+  g.cycleBuildRotation()
+  check(g.state.buildEdge === 'e', `build rotation ${g.state.buildEdge}`)
 
   const scrollBefore = g.count('player', 'escape_scroll')
   near(g, 'cave_mouth')

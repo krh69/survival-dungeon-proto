@@ -16,7 +16,7 @@
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
         "name": { "type": "string", "minLength": 1 },
-        "category": { "type": "string", "enum": ["time", "field", "combat", "penalty"] },
+        "category": { "type": "string", "enum": ["time", "field", "combat", "penalty", "regen"] },
         "flavor": { "type": "string", "minLength": 1 },
         "tags": { "type": "array", "items": { "type": "string" } },
         "params": { "type": "object" }
@@ -92,6 +92,25 @@
                   "reviveFatigueMax": { "type": "number" },
                   "reviveUrgeMax": { "type": "number" },
                   "reviveBodyTemp": { "type": "number" }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "category": { "const": "regen" } }, "required": ["category"] },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": true,
+                "required": ["hpPerHour", "hungerPerHp", "thirstPerHp", "minHunger", "minThirst"],
+                "properties": {
+                  "hpPerHour": { "type": "number", "minimum": 0 },
+                  "hungerPerHp": { "type": "number", "minimum": 0 },
+                  "thirstPerHp": { "type": "number", "minimum": 0 },
+                  "minHunger": { "type": "number" },
+                  "minThirst": { "type": "number" }
                 }
               }
             }

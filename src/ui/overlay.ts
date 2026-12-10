@@ -8,6 +8,8 @@ export class Overlay {
   private hudKey = ''
   private epoch = -1
   private logSeq = -1
+  private invKey = ''
+  private picked: { from: string; id: string } | null = null
 
   constructor(private game: Game) {}
 
@@ -30,6 +32,7 @@ export class Overlay {
       banner.textContent = lines.join(' / ')
     }
     this.updateHud()
+    this.updateInventory()
     if (this.epoch !== game.state.epoch || !document.getElementById('log')) this.buildDebug()
     this.refreshDebug()
   }
@@ -41,25 +44,19 @@ export class Overlay {
     if (!hud || key === this.hudKey) return
     this.hudKey = key
     const buttons = actions.map((a) => `<button data-act="${esc(a.id)}">${esc(a.label)}${a.primary ? ' [E]' : ''}</button>`).join('')
-    const edges = ['n', 'e', 's', 'w'].map((e) => `<button data-edge="${e}">壁${EDGE_JA[e]}</button>`).join('')
+    const buildHint = this.game.state.buildMode
+      ? `建築中　B: 建築をやめる　Q: 回転（${EDGE_JA[this.game.state.buildEdge]}）　E: 設置`
+      : 'B: 建築'
     hud.innerHTML = `<div class="panel"><div class="hint">${this.game.state.mode === 'dungeon'
       ? 'ダンジョン: W前進 A左 D右 S後退 C休憩　戦闘: F戦う X防御 V逃走'
-      : 'フィールド: WASD移動　ドラッグで視点　E操作 F攻撃 B建築 R飲む G食べる　建築中はマウスのマスをEで設置'}</div><div class="row">${buttons}</div>`
-      + (this.game.state.buildMode ? `<div class="row">${edges}</div>` : '')
-      + `</div>`
+      : `フィールド: WASD移動　ドラッグで視点　E操作 F攻撃 R飲む G食べる　${buildHint}`}</div><div class="row">${buttons}</div></div>`
     hud.querySelectorAll('button[data-act]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.game.perform((btn as HTMLButtonElement).dataset.act ?? '')
         this.hudKey = ''
       })
     })
-    hud.querySelectorAll('button[data-edge]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const edge = (btn as HTMLButtonElement).dataset.edge
-        if (edge === 'n' || edge === 'e' || edge === 's' || edge === 'w') this.game.setBuildEdge(edge)
-        this.hudKey = ''
-      })
-    })
+    this.updateInventory()
   }
 
   private buildDebug() {
@@ -76,8 +73,7 @@ export class Overlay {
     const files = this.game.content.files.map((f) => `${f.name} ${f.format} v${f.version}×${f.count}`).join('<br>')
     root.innerHTML = `<h2>モニター</h2><span class="ok">データ検証 OK</span><br>${files}`
       + `<h2>時間 / モード</h2><div id="dyn-status"></div>`
-      + `<label class="slider">倍率<input data-scale type="range" min="0" max="120" step="1" value="${this.game.state.timeScale}"><span data-scale-n></span></label>`
-      + `<div class="row"><button data-cmd="pause">停止</button><button data-cmd="h6">朝</button><button data-cmd="h12">昼</button><button data-cmd="h22">夜</button></div>`
+      + `<div class="row"><button data-cmd="pause">停止</button><button data-cmd="x2">2x</button><button data-cmd="x3">3x</button><button data-cmd="x4">4x</button><button data-cmd="h6">朝</button><button data-cmd="h12">昼</button><button data-cmd="h22">夜</button></div>`
       + `<h2>フラグ</h2><div id="dyn-flags"></div>`
       + `<h2>プレイヤー</h2><div id="dyn-player"></div>${sliders('player')}`
       + `<label class="slider">体温<input data-temp="player" type="range" min="28" max="42" step="0.1" value="36"><span data-tv="player"></span></label>`
@@ -100,9 +96,6 @@ export class Overlay {
         this.game.setBodyTemp((el as HTMLInputElement).dataset.temp ?? '', Number((el as HTMLInputElement).value))
       })
     })
-    root.querySelector('input[data-scale]')?.addEventListener('input', (ev) => {
-      this.game.setTimeScale(Number((ev.target as HTMLInputElement).value))
-    })
     root.querySelectorAll('button[data-cmd]').forEach((btn) => {
       btn.addEventListener('click', () => this.command((btn as HTMLButtonElement).dataset.cmd ?? ''))
     })
@@ -118,10 +111,15 @@ export class Overlay {
         ? `${snap.clock.label}　${d.floor}階 ティア${d.tier}　地形:${d.landscapeName}　seed ${snap.seed}`
         : `${snap.clock.label}　${snap.mode}　seed ${snap.seed}`
     }
-    const scaleN = document.querySelector('[data-scale-n]')
-    if (scaleN) scaleN.textContent = String(snap.timeScale)
-    const scale = document.querySelector('input[data-scale]') as HTMLInputElement | null
-    if (scale && document.activeElement !== scale) scale.value = String(snap.timeScale)
+    for (const [cmd, on] of [
+      ['pause', snap.paused],
+      ['x2', !snap.paused && snap.timeScale === 2],
+      ['x3', !snap.paused && snap.timeScale === 3],
+      ['x4', !snap.paused && snap.timeScale === 4],
+    ] as const) {
+      const btn = document.querySelector(`button[data-cmd="${cmd}"]`)
+      if (btn) (btn as HTMLButtonElement).style.outline = on ? '1px solid #d5c07a' : ''
+    }
     const flags = document.getElementById('dyn-flags')
     if (flags) flags.textContent = `拉致 ${snap.flags.playerAbducted ? 'YES' : 'no'}　トラウマ ${snap.flags.traumatized.join(',') || 'no'}`
     for (const id of ['player', 'companion']) {
@@ -164,6 +162,70 @@ export class Overlay {
     this.fillLog()
   }
 
+  private updateInventory() {
+    const game = this.game
+    const ctx = game.inventoryContext()
+    const sig = JSON.stringify({
+      p: game.player.inventory,
+      c: game.companion.inventory,
+      s: ctx.stash ? game.state.stash : [],
+      ctx,
+      pick: this.picked,
+    })
+    const host = document.getElementById('inv')
+    const pop = document.getElementById('item-pop')
+    if (!host || !pop) return
+    if (sig === this.invKey) return
+    this.invKey = sig
+    const row = (from: string, id: string, n: number) =>
+      `<button class="inv-item" data-from="${esc(from)}" data-item="${esc(id)}">${esc(game.itemName(id))} x${n}</button>`
+    const list = (from: string, stacks: { id: string; n: number }[]) =>
+      stacks.map((s) => row(from, s.id, s.n)).join('') || '<span class="hint">空</span>'
+    host.innerHTML = `<div class="panel"><div>所持</div><div class="row">${list('player', game.player.inventory)}</div>`
+      + `<div>仲間の所持</div><div class="row">${list('companion', game.companion.inventory)}</div>`
+      + (ctx.stash ? `<div>荷物</div><div class="row">${list('stash', game.state.stash)}</div>` : '<div class="hint">荷物は近くにない</div>')
+      + `</div>`
+    host.querySelectorAll('button[data-item]').forEach((btn) => {
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation()
+        const el = btn as HTMLButtonElement
+        this.picked = { from: el.dataset.from ?? '', id: el.dataset.item ?? '' }
+        this.invKey = ''
+        const r = el.getBoundingClientRect()
+        pop.style.left = `${r.left}px`
+        pop.style.top = `${Math.max(8, r.top - 78)}px`
+      })
+    })
+    if (!this.picked) {
+      pop.hidden = true
+      pop.innerHTML = ''
+      return
+    }
+    const item = game.content.consumables.get(this.picked.id)
+    const food = item?.category === 'food' && this.picked.from === 'player'
+    pop.hidden = false
+    pop.innerHTML = `<b>${esc(game.itemName(this.picked.id))}</b>`
+      + (food ? `<button data-do="eat">食べる</button>` : '')
+      + (this.picked.from === 'player' && ctx.companion ? `<button data-do="to-companion">仲間に渡す</button>` : '')
+      + (this.picked.from === 'player' && ctx.stash ? `<button data-do="to-stash">荷物に預ける</button>` : '')
+      + (this.picked.from !== 'player' ? `<button data-do="to-player">自分の所持へ</button>` : '')
+      + `<button data-do="close">閉じる</button>`
+    pop.querySelectorAll('button[data-do]').forEach((btn) => {
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation()
+        const op = (btn as HTMLButtonElement).dataset.do
+        const pick = this.picked
+        if (!pick) return
+        if (op === 'eat') game.perform(`eat:${pick.id}`)
+        else if (op === 'to-companion') game.transferItem(pick.from, 'companion', pick.id)
+        else if (op === 'to-stash') game.transferItem(pick.from, 'stash', pick.id)
+        else if (op === 'to-player') game.transferItem(pick.from, 'player', pick.id)
+        this.picked = null
+        this.invKey = ''
+      })
+    })
+  }
+
   private fillLog() {
     const log = document.getElementById('log')
     if (!log) return
@@ -184,6 +246,10 @@ export class Overlay {
     else if (cmd === 'ambush') game.forceAmbush()
     else if (cmd === 'defeat') game.forceDefeat()
     else if (cmd === 'pause') game.setPaused(!game.state.paused)
+    else if (cmd === 'x2' || cmd === 'x3' || cmd === 'x4') {
+      game.setPaused(false)
+      game.setTimeScale(Number(cmd.slice(1)))
+    }
     else if (cmd === 'h6') game.setHour(6)
     else if (cmd === 'h12') game.setHour(12)
     else if (cmd === 'h22') game.setHour(22)

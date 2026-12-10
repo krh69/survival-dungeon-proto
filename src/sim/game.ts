@@ -301,7 +301,6 @@ export class Game {
     if (this.canDrink(actor)) actions.push({ id: 'drink', label: '清水を飲む', enabled: true })
     actions.push({ id: 'care:relief:open', label: this.careName('relief', 'open'), enabled: true })
     actions.push({ id: 'care:sleep:nap', label: this.careName('sleep', 'nap'), enabled: true })
-    actions.push({ id: 'toggle_build', label: this.state.buildMode ? '建築やめる' : '建築', enabled: true })
     if (this.state.buildMode) {
       for (const b of this.content.buildings.values()) {
         const mark = b.id === this.state.selectedBuilding ? '●' : ''
@@ -326,6 +325,55 @@ export class Game {
 
   setBuildEdge(edge: DirName) {
     this.state.buildEdge = edge
+  }
+
+  cycleBuildRotation() {
+    const order: DirName[] = ['n', 'e', 's', 'w']
+    const names: Record<DirName, string> = { n: '北', e: '東', s: '南', w: '西' }
+    const i = Math.max(0, order.indexOf(this.state.buildEdge))
+    this.state.buildEdge = order[(i + 1) % 4]
+    this.log('action', `向きを${names[this.state.buildEdge]}にした`)
+  }
+
+  inventoryContext(): { companion: boolean; stash: boolean } {
+    const range = this.interactRange()
+    return {
+      companion: this.companions.some((c) => dist(this.player.pos, c.pos) <= range),
+      stash: this.objectsByCategory('stash').some((e) => dist(this.player.pos, e.pos) <= range),
+    }
+  }
+
+  transferItem(from: string, to: string, itemId: string): boolean {
+    if (from === to) return false
+    const ctx = this.inventoryContext()
+    if ((from === 'companion' || to === 'companion') && !ctx.companion) return this.fail('仲間が遠い')
+    if ((from === 'stash' || to === 'stash') && !ctx.stash) return this.fail('荷物が遠い')
+    const src = this.bag(from)
+    const dst = this.bag(to)
+    if (!src || !dst) return false
+    const holder = from === 'player' ? this.player : from === 'companion' ? this.companion : null
+    if (holder && itemId === holder.water.toolId) return this.fail('水袋は動かせない')
+    if (!removeItems(src, itemId, 1)) return this.fail(`${this.itemName(itemId)}がない`)
+    const added = addItems(dst, itemId, 1, stackMaxOf(this.content, itemId))
+    if (added < 1) {
+      addItems(src, itemId, 1, stackMaxOf(this.content, itemId))
+      return this.fail('持てない')
+    }
+    this.log('action', `${this.itemName(itemId)}を${this.bagLabel(from)}から${this.bagLabel(to)}へ移した`)
+    return true
+  }
+
+  private bag(id: string) {
+    if (id === 'player') return this.player.inventory
+    if (id === 'companion') return this.companion.inventory
+    if (id === 'stash') return this.state.stash
+    return null
+  }
+
+  private bagLabel(id: string): string {
+    if (id === 'player') return this.player.name
+    if (id === 'companion') return this.companion.name
+    return '荷物'
   }
 
   setSelectedBuilding(id: string) {

@@ -72,7 +72,7 @@
       "params": {
         "mode": "nap",
         "minutes": 60,
-        "fatigueAdd": -20
+        "fatiguePerHour": -20
       }
     },
     {
@@ -84,7 +84,7 @@
         "mode": "bed",
         "untilHour": 6,
         "requiresBuildingFunction": "sleep",
-        "fatigueSet": 5,
+        "fatiguePerHour": -40,
         "clearsAbducted": true,
         "clearsTrauma": true
       }
