@@ -47,6 +47,7 @@ export interface Actor {
   aiTargetPos: Vec3 | null
   inParty: boolean
   traumatized: boolean
+  traumaPoints: number
   abducted: boolean
   attackCd: number
   moveMul: number
@@ -78,6 +79,7 @@ export interface Entity {
   fuelMin: number
   lit: boolean
   occupiedBy: string | null
+  brewRecipe: string | null
 }
 
 export interface Cell {
@@ -151,6 +153,17 @@ export interface CombatState {
   displayHeight: number
 }
 
+export interface BrewState {
+  recipeId: string
+  elapsedMin: number
+  running: boolean
+  current: Record<string, number>
+  next: Record<string, number>
+  held: Record<string, number>
+  brewingUids: string[]
+  queuedUids: string[]
+}
+
 export interface LogEntry {
   timeMin: number
   kind: string
@@ -177,6 +190,8 @@ export interface GameState {
   selectedBuilding: string
   forceAmbush: boolean
   uidSerial: number
+  brews: BrewState[]
+  brewLoiterMin: number
 }
 
 export interface Action {

@@ -23,7 +23,8 @@
         "mode": "full",
         "minutes": 2,
         "requires": "water",
-        "cleanlinessSet": 100
+        "cleanlinessSet": 100,
+        "traumaHeal": 20
       }
     },
     {
@@ -79,13 +80,12 @@
       "id": "sleep_bed",
       "name": "寝る",
       "category": "sleep",
-      "flavor": "ベッドで次の朝まで眠る。眠った本人のトラウマが解ける。拉致された仲間はここにはいない。",
+      "flavor": "ベッドで次の朝まで眠る。トラウマは1時間ごとに減り、途中で起きても減った分は戻らない。",
       "params": {
         "mode": "bed",
         "untilHour": 6,
         "requiresBuildingFunction": "sleep",
-        "fatiguePerHour": -40,
-        "clearsTrauma": true
+        "fatiguePerHour": -40
       }
     },
     {
@@ -97,6 +97,27 @@
         "mode": "idle",
         "requiresBuildingFunction": "sleep",
         "fatiguePerHour": -40
+      }
+    },
+    {
+      "id": "sleep_rest",
+      "name": "寝込む",
+      "category": "sleep",
+      "flavor": "トラウマでベッドに伏す。空腹や喉の渇き、用足しで起き、また戻る。",
+      "params": {
+        "mode": "rest",
+        "requiresBuildingFunction": "sleep",
+        "fatiguePerHour": -40
+      }
+    },
+    {
+      "id": "sleep_ground",
+      "name": "地面で寝込む",
+      "category": "sleep",
+      "flavor": "ベッドがないのでその場に横になる。トラウマの減りはベッドより遅い。",
+      "params": {
+        "mode": "ground",
+        "fatiguePerHour": -15
       }
     }
   ]

@@ -29,6 +29,20 @@
       }
     },
     {
+      "id": "brew_berry_wine",
+      "name": "ベリー酒",
+      "category": "brew",
+      "flavor": "清水とベリーを樽で醇造する。同じ酒の樽は一つの時間を共有する。",
+      "params": {
+        "stationFunction": "brew",
+        "minutes": 240,
+        "panelName": "ベリー",
+        "liquid": { "id": "clean_water", "ml": 400 },
+        "input": [{ "id": "berry", "n": 4 }],
+        "output": [{ "id": "berry_wine", "n": 1 }]
+      }
+    },
+    {
       "id": "boil_water",
       "name": "水を沸かす",
       "category": "process_liquid",

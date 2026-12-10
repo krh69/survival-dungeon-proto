@@ -24,7 +24,7 @@
           "additionalProperties": true,
           "required": ["mode"],
           "properties": {
-            "mode": { "type": "string", "enum": ["quick", "full", "open", "bladder", "bowels", "nap", "bed", "idle"] },
+            "mode": { "type": "string", "enum": ["quick", "full", "open", "bladder", "bowels", "nap", "bed", "idle", "rest", "ground"] },
             "minutes": { "type": "number", "minimum": 0 },
             "untilHour": { "type": "number", "minimum": 0, "maximum": 24 },
             "requires": { "enum": ["water"] },

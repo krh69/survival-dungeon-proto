@@ -37,12 +37,18 @@ export class Overlay {
     const banner = document.getElementById('banner')
     if (banner) {
       const lines: string[] = []
-      if (game.player.traumatized) lines.push(game.traumaView(game.player).label + ' — 途中で起きると0に戻る')
+      if (game.player.traumatized) lines.push(game.traumaView(game.player).label + ' — 睡眠・食事・水浴びで減る')
       for (const c of game.companions) {
         if (c.abducted) lines.push(`${c.name}は拉致 — ミニマップのRで救出。ベッドでは戻らない`)
         else if (c.traumatized) lines.push(`${c.name} ${game.traumaView(c).label}`)
       }
       banner.textContent = lines.join(' / ')
+    }
+    const brew = document.getElementById('brew')
+    if (brew) {
+      const rows = game.snapshot().brews
+      brew.hidden = rows.length === 0
+      brew.textContent = rows.map((row) => row.line).join('\n')
     }
     this.updateHud()
     this.updateInventory()
@@ -84,8 +90,8 @@ export class Overlay {
       return `<label class="slider">${esc(n.name)}<input data-need="${id}:${n.id}" type="range" min="${min}" max="${max}" step="1" value="0"><span data-nv="${id}:${n.id}">0</span></label>`
     }).join('')
     const files = this.game.content.files.map((f) => `${f.name} ${f.format} v${f.version}×${f.count}`).join('<br>')
-    root.innerHTML = `<h2>フラグ</h2><div id="dyn-flags" title="トラウマは、ベッドで次の朝6時まで中断せず眠りきると、眠った本人だけ解ける。昼寝や途中で起きた睡眠では解けない。拉致された仲間はフィールドにいないのでベッドでは戻らない。ダンジョンのミニマップのRに入り、戦闘に勝つと同行に戻る。"></div>`
-      + `<div class="hint">トラウマ: ベッドで次の朝6時まで眠りきる。拉致: ミニマップの R を倒す。</div>`
+    root.innerHTML = `<h2>フラグ</h2><div id="dyn-flags" title="トラウマは点数。ベッドの睡眠は1時間8、地面は1時間3。食事と水浴びと酒は品目ごとの traumaHeal。起きても点数は戻らない。0で消え、次の洞窟入りで仲間は同行できる。拉致はミニマップのR。"></div>`
+      + `<div class="hint">トラウマ: 睡眠・食事・水浴びで減る点数。拉致: ミニマップの R を倒す。</div>`
       + `<h2>プレイヤー</h2><div id="dyn-player"></div>${sliders('player')}`
       + `<label class="slider">体温<input data-temp="player" type="range" min="28" max="42" step="0.1" value="36"><span data-tv="player"></span></label>`
       + `<h2>仲間</h2><div id="dyn-companion"></div>${sliders('companion')}`

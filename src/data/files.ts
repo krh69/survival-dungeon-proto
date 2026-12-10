@@ -32,8 +32,10 @@ export const REQUIRED_CARE: { category: string; mode: string }[] = [
   { category: 'sleep', mode: 'nap' },
   { category: 'sleep', mode: 'bed' },
   { category: 'sleep', mode: 'idle' },
+  { category: 'sleep', mode: 'rest' },
+  { category: 'sleep', mode: 'ground' },
 ]
 
-export const REQUIRED_TUNING = ['time', 'field', 'combat', 'penalty', 'regen', 'weather', 'abduction']
+export const REQUIRED_TUNING = ['time', 'field', 'combat', 'penalty', 'regen', 'weather', 'abduction', 'trauma', 'brew']
 
-export const BUILDING_FUNCTIONS = ['sleep', 'cook', 'boil', 'heat', 'relief_bladder', 'relief_bowels']
+export const BUILDING_FUNCTIONS = ['sleep', 'cook', 'boil', 'heat', 'relief_bladder', 'relief_bowels', 'brew']

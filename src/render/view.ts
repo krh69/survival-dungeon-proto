@@ -472,6 +472,10 @@ function buildMesh(draw: Draw, grid: number): THREE.Group {
     flame.position.y = 0.5
     flame.name = 'flame'
     add(flame)
+  } else if (draw.shape === 'barrel') {
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.42, 0.7, 8), mat)
+    mesh.position.y = 0.35
+    add(mesh)
   } else if (draw.shape === 'bed') {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.28, 0.8), mat)
     mesh.position.y = 0.2

@@ -233,6 +233,39 @@ export function driftActor(game: Game, actor: Actor, dmins: number) {
   }
   if (hpPer) actor.hp += (hpPer * dmins) / 60
   applyRegen(game, actor, dmins)
+  applySleepTrauma(game, actor, dmins)
+}
+
+export function reduceTrauma(game: Game, actor: Actor, amount: number, source: string) {
+  if (amount <= 0 || actor.traumaPoints <= 0) return
+  const before = actor.traumaPoints
+  actor.traumaPoints = Math.max(0, before - amount)
+  if (Math.floor(before) !== Math.floor(actor.traumaPoints)) {
+    game.log('need', `${actor.name} トラウマ ${Math.floor(before)}→${Math.floor(actor.traumaPoints)}（${source}）`)
+  }
+  if (actor.traumaPoints <= 0) {
+    actor.traumaPoints = 0
+    actor.traumatized = false
+    game.log('transition', `${actor.name}のトラウマが消えた（${source}）`)
+  }
+}
+
+function applySleepTrauma(game: Game, actor: Actor, dmins: number) {
+  const busy = actor.busy
+  if (!busy || busy.kind !== 'care' || busy.payload.category !== 'sleep' || actor.traumaPoints <= 0) return
+  const tune = game.content.tuning.get('trauma')
+  if (!tune) return
+  const mode = busy.payload.mode ?? ''
+  const bed = mode === 'bed' || mode === 'idle' || mode === 'rest'
+  const ground = mode === 'nap' || mode === 'ground'
+  if (!bed && !ground) return
+  const rate = pNum(tune, bed ? 'bedPerHour' : 'groundPerHour')
+  reduceTrauma(game, actor, (rate * dmins) / 60, bed ? 'ベッドで眠る' : '地面で横になる')
+}
+
+export function healTraumaItem(game: Game, actor: Actor, rec: Rec) {
+  const n = rec.params.traumaHeal
+  if (typeof n === 'number' && n > 0) reduceTrauma(game, actor, n, rec.name)
 }
 
 function applyRegen(game: Game, actor: Actor, dmins: number) {
@@ -316,10 +349,7 @@ export function applyCare(game: Game, actor: Actor, care: Rec) {
       if (typeof add === 'number') changeNeed(game, actor, rec.id, add, 'add', care.name)
     }
   }
-  if (care.params.clearsTrauma === true && actor.traumatized) {
-    actor.traumatized = false
-    game.log('transition', `${actor.name}のトラウマが和らいだ`)
-  }
+  if (typeof care.params.traumaHeal === 'number') healTraumaItem(game, actor, care)
   if (typeof care.params.applyDebuff === 'string') applyDebuff(game, actor, care.params.applyDebuff)
   syncDebuffs(game, actor, 0)
 }

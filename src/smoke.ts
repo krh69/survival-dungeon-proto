@@ -7,6 +7,7 @@ import { buildContent } from './data/validate'
 import { anchorsOverlap, detachLabels, labelOffset, shouldRedrawLog } from './render/labels'
 import { generateMaze } from './sim/dungeon'
 import { containSprite, uniformPortraitScale } from './sim/portrait'
+import { brewYield } from './sim/brew'
 import { Game } from './sim/game'
 import { rollFloor, scaleMonster } from './sim/monsters'
 
@@ -130,6 +131,14 @@ function main() {
   check(containSprite(100, 80, 256, 256).width === 100, 'portrait is not upscaled')
   check(uniformPortraitScale([{ width: 256, height: 256 }], 1280, 720) === 1, 'one small box needs no scale')
   check(uniformPortraitScale([{ width: 712, height: 640 }, { width: 712, height: 640 }], 800, 400) < 1, 'two huge boxes scale down')
+  check(loaded.consumables.get('cooked_meat')?.params.traumaHeal === 12 && loaded.consumables.get('raw_meat')?.params.traumaHeal === 0, 'cooked meat heals trauma, raw does not')
+  check(loaded.consumables.get('berry_wine')?.params.traumaHeal === 30, 'wine heals more trauma than food')
+  check(loaded.tuning.get('trauma')?.params.bedPerHour === 8 && loaded.tuning.get('trauma')?.params.groundPerHour === 3, 'bed sleep heals faster than ground')
+  check(loaded.tuning.get('brew')?.params.joinProgress === 0.3, 'brew join window is 30%')
+  const yielded = brewYield({ berry: 10, clean_water: 1000 }, [{ id: 'berry', n: 4 }, { id: 'clean_water', n: 400 }])
+  check(yielded.batches === 2 && yielded.remain.berry === 2 && yielded.remain.clean_water === 200, 'brew remainder is kept')
+  const nextPool = brewYield({ berry: 6, clean_water: 600 }, [{ id: 'berry', n: 4 }, { id: 'clean_water', n: 400 }])
+  check(nextPool.batches === 1 && nextPool.remain.berry === 2 && nextPool.remain.clean_water === 200, 'remainder carries into the next pool')
   check(((loaded.landscapes.get('outdoors')?.params.races as string[]) ?? []).length >= 3, 'outdoors lists several races')
   check(loaded.charas.get('ant_soldier')?.params.tierMin === 2, 'ant soldier unlocks at tier 2')
   const porx = loaded.charas.get('porx')
@@ -529,7 +538,7 @@ function main() {
   g.forceDefeat()
   check(live().mode === 'field', 'defeat returns to field')
   check(!live().flags.playerAbducted, 'player is not abducted')
-  check(g.player.traumatized, 'player defeat is trauma')
+  check(g.player.traumatized && g.player.traumaPoints === 100, `player defeat is 100 trauma points (${g.player.traumaPoints})`)
   check(g.companion.abducted, 'companion is abducted')
   check(Math.abs(g.companion.hp - g.companion.maxHp * 0.2) < 0.2, `captive hp stays near 20% ${g.companion.hp}`)
   check(!g.companion.inParty, 'abducted companion leaves the party')
@@ -564,18 +573,23 @@ function main() {
   g.setNeed('player', 'bowels', 5)
   g.perform(`care:sleep:bed:${bed.uid}`)
   g.advance(520)
-  check(!g.player.traumatized, 'bed sleep clears player trauma')
+  check(g.player.traumatized && g.player.traumaPoints < 100 && g.player.traumaPoints > 20, `bed sleep reduces trauma points to ${g.player.traumaPoints}`)
   check(!g.companion.abducted, 'bed sleep does not re-abduct or clear a finished rescue')
   g.companion.traumatized = true
+  g.companion.traumaPoints = 100
   g.companion.inParty = false
   g.teleport('companion', bed.pos.x + 0.4, bed.pos.z)
   g.setHour(22)
-  g.setNeed('companion', 'hunger', 90)
-  g.setNeed('companion', 'thirst', 90)
-  g.setNeed('companion', 'fatigue', 80)
+  g.setNeed('companion', 'hunger', 100)
+  g.setNeed('companion', 'thirst', 100)
+  g.setNeed('companion', 'fatigue', 10)
+  g.setNeed('companion', 'bladder', 0)
+  g.setNeed('companion', 'bowels', 0)
+  g.setNeed('companion', 'cleanliness', 100)
   g.setBodyTemp('companion', 36.8)
   g.companion.hp = g.companion.maxHp
   g.companion.busy = null
+  bed.occupiedBy = null
   g.setNeed('player', 'hunger', 100)
   g.setNeed('player', 'thirst', 100)
   g.setNeed('player', 'bladder', 0)
@@ -584,9 +598,12 @@ function main() {
   fire.lit = true
   fire.fuelMin = 800
   g.teleport('player', fire.pos.x, fire.pos.z)
-  g.performAs(g.companion, `care:sleep:bed:${bed.uid}`)
-  g.advance(520)
-  check(!g.companion.traumatized, 'companion bed sleep clears trauma')
+  g.advance(6)
+  const resting = g.state.actors.find((a) => a.id === 'companion')?.busy
+  check(resting?.payload.mode === 'rest', `companion is bedridden (${resting?.label ?? 'none'})`)
+  g.advance(900)
+  check(!g.companion.traumatized && g.companion.traumaPoints === 0, `companion trauma cleared by bedrest ${g.companion.traumaPoints}`)
+  check(hasLog(g, 'トラウマが消えた'), 'clearing trauma is logged')
 
   near(g, 'cave_mouth')
   g.perform('enter_cave')
@@ -711,6 +728,7 @@ function main() {
 
   g.companion.busy = null
   g.companion.traumatized = false
+  g.companion.traumaPoints = 0
   g.companion.inventory = g.companion.inventory.filter((s) => s.id !== 'berry' && s.id !== 'cooked_meat' && s.id !== 'raw_meat' && s.id !== 'porx_meat')
   g.give('player', 'cooked_meat', 1)
   const stashBox = g.objectsByCategory('stash')[0]
@@ -814,8 +832,10 @@ function main() {
 
   for (const ent of g.state.entities) if (ent.lit) ent.lit = false
   g.player.traumatized = false
+  g.player.traumaPoints = 0
   g.companion.abducted = false
   g.companion.traumatized = false
+  g.companion.traumaPoints = 0
   g.companion.busy = null
   g.companion.aiTargetUid = null
   g.companion.aiTargetPos = null
@@ -841,6 +861,7 @@ function main() {
   g.forceDefeat()
   check(!g.companion.abducted, 'male companion can avoid abduction')
   g.player.traumatized = false
+  g.player.traumaPoints = 0
   g.companion.hp = g.companion.maxHp
   near(g, 'cave_mouth')
   g.perform('enter_cave')
@@ -851,6 +872,7 @@ function main() {
   sex.params.sex = 'female'
   g.companion.abducted = false
   g.player.traumatized = false
+  g.player.traumaPoints = 0
   g.companion.hp = g.companion.maxHp
   near(g, 'cave_mouth')
   g.perform('enter_cave')
@@ -892,6 +914,7 @@ function main() {
   g.leaveDungeon(true)
   g.companion.abducted = false
   g.companion.traumatized = false
+  g.companion.traumaPoints = 0
   g.companion.inParty = false
   g.companion.busy = null
   g.companion.aiTargetUid = null
@@ -920,8 +943,11 @@ function main() {
   check(hasLog(g, '目を覚ました') || hasLog(g, '清水を飲む'), 'thirst interrupts idle sleep')
 
   g.player.traumatized = true
+  g.player.traumaPoints = 100
   g.player.busy = null
   g.companion.busy = null
+  g.companion.traumatized = false
+  g.companion.traumaPoints = 0
   bed.occupiedBy = null
   g.setHour(22)
   g.setNeed('player', 'hunger', 90)
@@ -932,21 +958,73 @@ function main() {
   g.teleport('player', bed.pos.x + 0.5, bed.pos.z)
   g.perform(`care:sleep:bed:${bed.uid}`)
   const started = g.snapshot().actors.find((a) => a.id === 'player')!.trauma
-  check(started.active && started.goalH === 8 && started.elapsedH === 0 && started.accumulates === false, `bed goal is 8h from 22:00 (${started.goalH})`)
+  check(started.points === 100 && started.max === 100 && started.label === 'トラウマ 100/100', `trauma hud ${started.label}`)
   g.advance(90)
-  const mid = g.snapshot().actors.find((a) => a.id === 'player')!.trauma
-  check(mid.active && mid.elapsedH === 1.5, `trauma progress ${mid.elapsedH}h/${mid.goalH}h`)
+  const mid = g.player.traumaPoints
+  check(Math.abs(mid - 88) < 0.2, `90 min of bed sleep removes 12 points (${mid})`)
   g.yieldBusy(g.player, 'テストで起きた')
-  check(g.player.traumatized, 'waking early keeps trauma')
-  check(hasLog(g, '進捗は0に戻る'), 'wake logs the reset')
-  const reset = g.snapshot().actors.find((a) => a.id === 'player')!.trauma
-  check(!reset.active && reset.elapsedH === 0, 'progress is zero after waking')
-  g.perform(`care:sleep:bed:${bed.uid}`)
-  g.advance(485)
-  check(!g.player.traumatized, 'finishing the bed until 6:00 clears trauma')
-  check(hasLog(g, '6.5h/6.5h 完了'), 'completion logs the full fraction')
+  const held = g.player.traumaPoints
+  g.advance(10)
+  check(g.player.traumatized && Math.abs(g.player.traumaPoints - held) < 0.05, 'waking does not reset trauma points')
+  g.give('player', 'cooked_meat', 1)
+  g.perform('eat:cooked_meat')
+  check(Math.abs(g.player.traumaPoints - (held - 12)) < 0.05, `cooked meat heals 12 (${g.player.traumaPoints})`)
+  check(hasLog(g, '（焼肉）'), 'meal trauma heal is logged')
+  g.give('player', 'berry_wine', 1)
+  g.setNeed('player', 'bladder', 10)
+  const bladder = g.player.needs.bladder ?? 0
+  g.player.traumaPoints = 20
+  g.player.traumatized = true
+  g.perform('eat:berry_wine')
+  check(Math.abs((g.player.needs.bladder ?? 0) - (bladder + 15)) < 0.05, 'wine raises bladder')
+  check(g.player.traumaPoints === 0 && !g.player.traumatized, 'wine clears the remaining trauma')
+  g.player.traumaPoints = 40
+  g.player.traumatized = true
+  near(g, 'pond')
+  g.perform('care:wash:full')
+  g.advance(3)
+  check(Math.abs(g.player.traumaPoints - 20) < 0.05, `full wash heals 20 trauma (${g.player.traumaPoints})`)
 
-  const snap = JSON.parse(JSON.stringify(g.snapshot())) as { mode: string; dataFiles: unknown[]; actors: { needs: unknown }[] }
+  g.give('player', 'wood', 20)
+  g.give('player', 'berry', 16)
+  g.player.water.contentsMl.clean_water = 1000
+  check(g.placeAt('barrel', 4, 0) && g.placeAt('barrel', 4, 1) && g.placeAt('barrel', 4, 2), 'three barrels')
+  const barrels = g.state.entities.filter((e) => e.defId === 'barrel')
+  check(barrels.length >= 3, 'barrels exist')
+  g.teleport('player', barrels[0].pos.x + 0.4, barrels[0].pos.z)
+  g.perform(`fill_barrel:brew_berry_wine:${barrels[0].uid}`)
+  g.teleport('player', barrels[1].pos.x + 0.4, barrels[1].pos.z)
+  g.perform(`fill_barrel:brew_berry_wine:${barrels[1].uid}`)
+  const joined = g.snapshot().brews.find((row) => row.recipe === 'brew_berry_wine')
+  check(joined && joined.brewing === 2 && joined.queued === 0 && joined.progress === 0, `two barrels joined ${JSON.stringify(joined)}`)
+  check(hasLog(g, '醇造開始') && hasLog(g, '今の回に参加'), 'cycle start and join are logged')
+  g.advance(80)
+  const midBrew = g.snapshot().brews.find((row) => row.recipe === 'brew_berry_wine')
+  check(midBrew && midBrew.progress > 0.3, `past the join window ${midBrew?.progress}`)
+  g.player.water.contentsMl.clean_water = 1000
+  g.teleport('player', barrels[2].pos.x + 0.4, barrels[2].pos.z)
+  g.perform(`fill_barrel:brew_berry_wine:${barrels[2].uid}`)
+  const queued = g.snapshot().brews.find((row) => row.recipe === 'brew_berry_wine')
+  check(queued && queued.barrels === 3 && queued.brewing === 2 && queued.queued === 1, `third barrel waits ${JSON.stringify(queued)}`)
+  check(queued?.line.includes('ベリー樽 3') && queued.line.includes('醇造中2') && queued.line.includes('次回待ち1'), `brew panel ${queued?.line}`)
+  check(hasLog(g, '次回待ち'), 'queue is logged')
+  g.advance(160)
+  check(g.count('stash', 'berry_wine') === 2, `first cycle delivers two wines (${g.count('stash', 'berry_wine')})`)
+  check(hasLog(g, '醇造完了') && hasLog(g, '収納'), 'completion and delivery are logged')
+  const next = g.snapshot().brews.find((row) => row.recipe === 'brew_berry_wine')
+  check(next && next.brewing === 1 && next.queued === 0 && next.progress < 0.05, `queued barrel starts the next cycle ${JSON.stringify(next)}`)
+  g.state.stash = g.state.stash.filter((s) => s.id !== 'berry_wine')
+  g.state.stash.push({ id: 'berry_wine', n: 10 })
+  g.advance(240)
+  const heldWine = g.state.brews.find((row) => row.recipeId === 'brew_berry_wine')
+  check(heldWine && (heldWine.held.berry_wine ?? 0) === 1, `full stash leaves wine in the barrels ${heldWine?.held.berry_wine}`)
+  check(g.count('stash', 'berry_wine') === 10, 'stash stays at the stack cap')
+  g.state.stash = g.state.stash.filter((s) => s.id !== 'berry_wine')
+  g.advance(1)
+  check(g.count('stash', 'berry_wine') === 1, 'held wine moves when the stash has room')
+
+  const snap = JSON.parse(JSON.stringify(g.snapshot())) as { mode: string; dataFiles: unknown[]; actors: { needs: unknown }[]; brews: unknown[] }
+  check(snap.mode === 'field' && snap.dataFiles && snap.actors[0].needs && Array.isArray(snap.brews), 'snapshot is json')
   check(snap.mode === 'field' && snap.dataFiles && snap.actors[0].needs, 'snapshot is json')
   console.log('SMOKE OK')
 }

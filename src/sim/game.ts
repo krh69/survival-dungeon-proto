@@ -1,6 +1,7 @@
 import { pBool, pNum, pObj, pStr, stacks, stacksOf, strList } from '../data/params'
 import type { Content, Rec } from '../data/types'
 import { decide } from './ai'
+import { brewViews, tickBrew, tryFill } from './brew'
 import { canonicalEdge, cellOf, shelterSets } from './shelter'
 import { strike } from './combat'
 import { DIR_JA, DIRS, DX, DY, generateMaze, OPP } from './dungeon'
@@ -13,6 +14,7 @@ import {
   applyCare,
   applyOverflow,
   applyUse,
+  healTraumaItem,
   changeNeed,
   collapseReason,
   driftActor,
@@ -148,6 +150,7 @@ export class Game {
       this.wakeIfDanger(actor)
     }
     this.tickEntities(dmins)
+    tickBrew(this, dmins)
     this.tickNpcMove(dmins)
     if (this.state.mode === 'field') {
       for (const actor of this.state.actors) this.noteShelter(actor)
@@ -244,6 +247,8 @@ export class Game {
     else if (head === 'stash_put') this.stashMove(actor, parts[1] ?? '', 'put')
     else if (head === 'stash_take') this.stashMove(actor, parts[1] ?? '', 'take')
     else if (head === 'pickup') this.pickup(actor, parts[1] ?? '')
+    else if (head === 'fill_barrel') this.fillBarrel(actor, parts[1] ?? '', parts[2] ?? '')
+    else if (head === 'loiter') this.loiter(actor, parts[1] ?? '')
     else if (head === 'build') {
       const aim = this.aimCell()
       const edge = (parts[2] as DirName) || this.state.buildEdge
@@ -309,6 +314,13 @@ export class Game {
           }
         }
         if (fns.includes('sleep')) actions.push({ id: `care:sleep:bed:${ent.uid}`, label: `${ent.name}で寝る`, enabled: true })
+        if (fns.includes('brew')) {
+          for (const recipe of this.content.recipes.values()) {
+            if (recipe.category !== 'brew') continue
+            if (ent.brewRecipe && ent.brewRecipe !== recipe.id) continue
+            actions.push({ id: `fill_barrel:${recipe.id}:${ent.uid}`, label: `${ent.name}に${recipe.name}`, enabled: true })
+          }
+        }
         if (fns.includes('relief_bladder')) actions.push({ id: `care:relief:bladder:${ent.uid}`, label: this.careName('relief', 'bladder'), enabled: true })
         if (fns.includes('relief_bowels')) actions.push({ id: `care:relief:bowels:${ent.uid}`, label: this.careName('relief', 'bowels'), enabled: true })
       }
@@ -847,6 +859,7 @@ export class Game {
         aim: this.state.mode === 'field' ? this.aimCell() : null,
       },
       livestock: this.content.livestock.map((r) => ({ id: r.id, enabled: r.params.enabled, note: r.params.note })),
+      brews: brewViews(this),
       dataFiles: this.content.files.map((f) => ({ ...f })),
       catalog: catalog(this.content),
       log: this.state.log.map((l) => ({ ...l })),
@@ -925,6 +938,8 @@ export class Game {
       selectedBuilding: firstBuild,
       forceAmbush: false,
       uidSerial: 1,
+      brews: [],
+      brewLoiterMin: pNum(tuningRec(this.content, 'brew'), 'loiterIntervalMin'),
     }
   }
 
@@ -963,6 +978,7 @@ export class Game {
       aiTargetPos: null,
       inParty: false,
       traumatized: false,
+      traumaPoints: 0,
       abducted: false,
       attackCd: 0,
       moveMul: 1,
@@ -990,6 +1006,7 @@ export class Game {
       fuelMin: 0,
       lit: false,
       occupiedBy: null,
+      brewRecipe: null,
       ...partial,
     }
   }
@@ -1177,6 +1194,7 @@ export class Game {
     const party = this.companions.filter((c) => c.inParty && !c.abducted)
     this.state.flags.playerAbducted = false
     this.player.traumatized = true
+    this.player.traumaPoints = pNum(tuningRec(this.content, 'trauma'), 'pointsOnAcquire')
     this.player.busy = null
     this.leaveDungeon(false)
     this.restoreVitals(this.player)
@@ -1237,6 +1255,7 @@ export class Game {
       return
     }
     actor.traumatized = true
+    actor.traumaPoints = pNum(tuningRec(this.content, 'trauma'), 'pointsOnAcquire')
     actor.inParty = false
     actor.busy = null
     actor.aiAction = null
@@ -1425,6 +1444,7 @@ export class Game {
     if (!rec || rec.category !== 'food') return this.fail('それは食べられない')
     if (!removeItems(actor.inventory, itemId, 1)) return this.fail(`${rec.name}を持っていない`)
     applyUse(this, actor, pObj(rec, 'use'), rec.name)
+    healTraumaItem(this, actor, rec)
     this.log('action', `${actor.name}は${rec.name}を食べた`)
   }
 
@@ -1436,6 +1456,7 @@ export class Game {
       if (ml + 1e-9 < sip) continue
       actor.water.contentsMl[id] = ml - sip
       applyUse(this, actor, pObj(liq, 'use'), liq.name)
+      healTraumaItem(this, actor, liq)
       this.log('action', `${actor.name}は${liq.name}を${sip}ml飲んだ`)
       return
     }
@@ -1466,6 +1487,10 @@ export class Game {
     if (mode === 'idle') {
       const rate = Math.abs(typeof care.params.fatiguePerHour === 'number' ? care.params.fatiguePerHour : 40) || 40
       mins = Math.max(1, ((actor.needs.fatigue ?? 0) / rate) * 60)
+    } else if (mode === 'rest' || mode === 'ground') {
+      const tune = tuningRec(this.content, 'trauma')
+      const rate = Math.max(0.01, pNum(tune, mode === 'rest' ? 'bedPerHour' : 'groundPerHour'))
+      mins = Math.max(1, ((actor.traumaPoints || 0) / rate) * 60)
     } else if (typeof care.params.untilHour === 'number') mins = minutesUntil(this.state.timeMin, care.params.untilHour)
     else mins = pNum(care, 'minutes')
     const payload: Record<string, string> = { category, mode, stationUid: station?.uid ?? '' }
@@ -2114,10 +2139,10 @@ export class Game {
     }
     if (busy.kind === 'gather') this.finishGather(actor, busy.payload.uid ?? '')
     else if (busy.kind === 'craft') this.finishCraft(actor, busy.payload.recipeId ?? '', busy.payload.uid ?? '')
+    else if (busy.kind === 'loiter') this.log('action', `${actor.name}は樽のそばで見回った`)
     else if (busy.kind === 'care') {
       const care = findCare(this.content, busy.payload.category ?? '', busy.payload.mode ?? '')
       if (!care) return
-      if (care.params.mode === 'bed' && actor.traumatized) this.logTrauma(actor, true, busy)
       applyCare(this, actor, care)
       if (care.params.mode === 'bed') this.stabilize(actor)
       this.log('action', `${actor.name}は${care.name}を終えた`)
@@ -2145,49 +2170,34 @@ export class Game {
     this.cancelBusy(actor, reason)
   }
 
-  traumaView(actor: Actor, busyOverride?: Busy | null): {
-    traumatized: boolean
-    active: boolean
-    accumulates: false
-    requires: 'bed-until-6'
-    elapsedMin: number
-    goalMin: number
-    elapsedH: number
-    goalH: number
-    label: string
-  } {
-    const busy = busyOverride === undefined ? actor.busy : busyOverride
-    const bed = !!busy && busy.kind === 'care' && busy.payload.category === 'sleep' && busy.payload.mode === 'bed'
-    const goalMin = bed ? Number(busy?.payload.goalMin ?? busy?.remainingMin ?? 0) : minutesUntil(this.state.timeMin, 6)
-    const remain = bed ? busy!.remainingMin : goalMin
-    const elapsedMin = bed ? Math.min(goalMin, Math.max(0, goalMin - remain)) : 0
-    const elapsedH = Math.round((elapsedMin / 60) * 10) / 10
-    const goalH = Math.round((goalMin / 60) * 10) / 10
-    const label = actor.traumatized ? `トラウマ 回復 ${elapsedH.toFixed(1)}h/${goalH.toFixed(1)}h` : ''
-    return {
-      traumatized: actor.traumatized,
-      active: bed && actor.traumatized,
-      accumulates: false,
-      requires: 'bed-until-6',
-      elapsedMin,
-      goalMin,
-      elapsedH,
-      goalH,
-      label,
-    }
+  traumaView(actor: Actor): { traumatized: boolean; points: number; max: number; label: string } {
+    const max = pNum(tuningRec(this.content, 'trauma'), 'maxPoints')
+    const points = actor.traumaPoints
+    const shown = points > 0 ? Math.max(1, Math.ceil(points - 1e-9)) : 0
+    const label = actor.traumatized || points > 0 ? `トラウマ ${shown}/${max}` : ''
+    return { traumatized: actor.traumatized || points > 0, points: round(points), max, label }
   }
 
-  private logTrauma(actor: Actor, done: boolean, busy?: Busy | null) {
-    const view = this.traumaView(actor, busy)
-    const hours = `${view.elapsedH.toFixed(1)}h/${view.goalH.toFixed(1)}h`
-    this.log('need', done
-      ? `${actor.name} トラウマ回復 ${hours} 完了`
-      : `${actor.name} トラウマ回復 ${hours} を中断。進捗は0に戻る`)
+  private fillBarrel(actor: Actor, recipeId: string, uid: string) {
+    const ent = this.findEntity(uid)
+    if (!ent) return this.fail('樽がない')
+    if (!this.near(actor, ent.pos)) return this.fail('樽が遠い')
+    const err = tryFill(this, actor, ent, recipeId)
+    if (err) return this.fail(err)
+    return true
+  }
+
+  private loiter(actor: Actor, uid: string) {
+    const ent = this.findEntity(uid)
+    if (!ent) return
+    if (!this.near(actor, ent.pos)) return this.fail('樽が遠い')
+    const mins = pNum(tuningRec(this.content, 'brew'), 'loiterMinutes')
+    this.state.brewLoiterMin = pNum(tuningRec(this.content, 'brew'), 'loiterIntervalMin')
+    this.startBusy(actor, mins, '樽のそば', 'loiter', { uid })
   }
 
   private cancelBusy(actor: Actor, reason?: string) {
     if (!actor.busy) return
-    if (actor.busy.kind === 'care' && actor.busy.payload.mode === 'bed' && actor.traumatized) this.logTrauma(actor, false)
     const label = actor.busy.label
     const uid = actor.busy.payload.stationUid
     if (uid) {

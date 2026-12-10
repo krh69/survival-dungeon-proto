@@ -329,9 +329,20 @@ function crossCheck(c: Content, errors: DataError[]) {
     if (!fnSet.has(fn)) errors.push(err('recipes.json', `stationFunction を持つ建物がありません: ${fn}`, rec.id))
     for (const s of stacksOf(rec.params.input)) refItem('recipes.json', rec, s.id, '/params/input')
     for (const s of stacksOf(rec.params.output)) refItem('recipes.json', rec, s.id, '/params/output')
-    const liquid = rec.params.liquid as { from?: string; to?: string } | undefined
-    if (liquid?.from) refItem('recipes.json', rec, liquid.from, '/params/liquid/from')
-    if (liquid?.to) refItem('recipes.json', rec, liquid.to, '/params/liquid/to')
+    const liquid = rec.params.liquid as { from?: string; to?: string; id?: string } | undefined
+    if (rec.category === 'brew') {
+      const id = liquid?.id ?? ''
+      const liq = c.consumables.get(id)
+      if (!liq || liq.category !== 'liquid') errors.push(err('recipes.json', `液体が未知です: ${id}`, rec.id, '/params/liquid/id'))
+    } else {
+      if (liquid?.from) refItem('recipes.json', rec, liquid.from, '/params/liquid/from')
+      if (liquid?.to) refItem('recipes.json', rec, liquid.to, '/params/liquid/to')
+    }
+  }
+  for (const rec of c.consumables.values()) {
+    if (rec.params.traumaHeal != null && (typeof rec.params.traumaHeal !== 'number' || rec.params.traumaHeal < 0)) {
+      errors.push(err('consumables.json', 'traumaHeal は0以上の数です', rec.id, '/params/traumaHeal'))
+    }
   }
 
   for (const rec of c.debuffs.values()) {

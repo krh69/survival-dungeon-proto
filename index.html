@@ -32,6 +32,10 @@
       #topbar { position: absolute; left: 8px; top: 8px; z-index: 3; background: rgba(0,0,0,.45);
         padding: 6px 8px; border-radius: 6px; font-size: 13px; max-width: 70%; }
       #banner { position: absolute; left: 8px; top: 72px; z-index: 3; color: #ffb4a8; font-weight: 700; text-shadow: 0 1px 2px #000; }
+      #brew { position: absolute; left: 8px; bottom: 132px; z-index: 3; max-width: 360px;
+        background: rgba(12,16,12,.88); border: 1px solid #3d5140; border-radius: 8px;
+        padding: 6px 8px; font-size: 13px; color: #f0d78c; pointer-events: none; white-space: pre; }
+      #brew[hidden] { display: none; }
       #runstate { position: absolute; top: 8px; right: 8px; z-index: 6; pointer-events: none;
         font-size: 22px; font-weight: 800; letter-spacing: 0.04em; padding: 8px 14px; border-radius: 8px; }
       #runstate.running { background: rgba(20, 60, 28, .92); color: #e4ffd4; border: 2px solid #8dcc7a; }
@@ -85,6 +89,7 @@
           </div>
         </div>
         <div id="banner"></div>
+        <div id="brew" hidden></div>
         <div id="inv"></div>
         <div id="item-pop" hidden></div>
         <div id="hud"></div>

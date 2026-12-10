@@ -21,28 +21,28 @@
       "name": "ベリー",
       "category": "food",
       "flavor": "茂みに実る小さい実。そのままでも食べられる。",
-      "params": { "stackMax": 20, "use": { "hunger": 18 } }
+      "params": { "stackMax": 20, "traumaHeal": 0, "use": { "hunger": 18 } }
     },
     {
       "id": "raw_meat",
       "name": "生肉",
       "category": "food",
       "flavor": "鹿から採った生の肉。焼いたほうが体にいい。",
-      "params": { "stackMax": 10, "use": { "hunger": 8, "cleanliness": -8 } }
+      "params": { "stackMax": 10, "traumaHeal": 0, "use": { "hunger": 8, "cleanliness": -8 } }
     },
     {
       "id": "porx_meat",
       "name": "ポルクスの肉",
       "category": "food",
       "flavor": "ポルクスから採った獣肉。生でも食べられる。焼いたほうがいい。",
-      "params": { "stackMax": 10, "use": { "hunger": 10, "cleanliness": -6 } }
+      "params": { "stackMax": 10, "traumaHeal": 0, "use": { "hunger": 10, "cleanliness": -6 } }
     },
     {
       "id": "cooked_meat",
       "name": "焼肉",
       "category": "food",
       "flavor": "焚火で焼いた肉。腹にしっかりたまる。",
-      "params": { "stackMax": 10, "use": { "hunger": 40 } }
+      "params": { "stackMax": 10, "traumaHeal": 12, "use": { "hunger": 40 } }
     },
     {
       "id": "dirty_water",
@@ -57,6 +57,13 @@
       "category": "liquid",
       "flavor": "沸かした飲み水。一口で渇きが引く。",
       "params": { "drinkable": true, "sipMl": 200, "use": { "thirst": 28 } }
+    },
+    {
+      "id": "berry_wine",
+      "name": "ベリー酒",
+      "category": "food",
+      "flavor": "樽で醇造したベリーの酒。心が少し軽くなる。酔いの細かい効果はまだない。",
+      "params": { "stackMax": 10, "traumaHeal": 30, "use": { "hunger": 6, "bladder": 15 } }
     },
     {
       "id": "escape_scroll",

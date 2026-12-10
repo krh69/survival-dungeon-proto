@@ -25,7 +25,7 @@
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
         "name": { "type": "string", "minLength": 1 },
-        "category": { "type": "string", "enum": ["floor", "wall", "bed", "station", "toilet_small", "toilet_large", "door", "window"] },
+        "category": { "type": "string", "enum": ["floor", "wall", "bed", "station", "toilet_small", "toilet_large", "door", "window", "barrel"] },
         "flavor": { "type": "string", "minLength": 1 },
         "tags": { "type": "array", "items": { "type": "string" } },
         "params": {
@@ -39,7 +39,7 @@
             "color": { "type": "string" },
             "functions": {
               "type": "array",
-              "items": { "enum": ["sleep", "cook", "boil", "heat", "relief_bladder", "relief_bowels"] }
+              "items": { "enum": ["sleep", "cook", "boil", "heat", "relief_bladder", "relief_bowels", "brew"] }
             },
             "heatBonus": { "type": "number" },
             "heatRange": { "type": "number", "minimum": 0 },

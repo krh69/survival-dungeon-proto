@@ -95,6 +95,29 @@
         "rainCleanlinessPerHour": -3,
         "indoorRemain": 0.6
       }
+    },
+    {
+      "id": "tune_trauma",
+      "name": "トラウマ",
+      "category": "trauma",
+      "flavor": "点数で残り、眠りと食事と水浴びで減る。途中で起きても点数は戻らない。",
+      "params": {
+        "pointsOnAcquire": 100,
+        "maxPoints": 100,
+        "bedPerHour": 8,
+        "groundPerHour": 3
+      }
+    },
+    {
+      "id": "tune_brew",
+      "name": "醇造",
+      "category": "brew",
+      "flavor": "同じレシピの樽は一つの醸造時間を共有する。進み具合がこの割合以下の仕込みは今の回に入る。",
+      "params": {
+        "joinProgress": 0.3,
+        "loiterMinutes": 0.15,
+        "loiterIntervalMin": 40
+      }
     }
   ]
 }

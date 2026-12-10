@@ -34,7 +34,7 @@
       "id": "bed",
       "name": "ベッド",
       "category": "bed",
-      "flavor": "次の朝6時まで眠りきると、寝ている人のトラウマだけが解ける。途中で起きると進捗は0に戻る。拉致は解けない。",
+      "flavor": "朝まで眠れる寝台。眠っているあいだ、トラウマは地面で横になるより早く減る。起きても減った分は戻らない。",
       "params": {
         "cost": [{ "id": "wood", "n": 3 }],
         "occupies": "cell",
@@ -116,6 +116,19 @@
         "encloses": true,
         "passable": false,
         "replaces": "wall"
+      }
+    },
+    {
+      "id": "barrel",
+      "name": "樽",
+      "category": "barrel",
+      "flavor": "醇造の樽。同じレシピの樽は一つの醸造時間を共有し、できた酒は荷物へまとめて入る。",
+      "params": {
+        "cost": [{ "id": "wood", "n": 4 }],
+        "occupies": "cell",
+        "shape": "barrel",
+        "color": "#8a5a2b",
+        "functions": ["brew"]
       }
     }
   ]

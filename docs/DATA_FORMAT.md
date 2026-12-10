@@ -70,6 +70,7 @@ Categories: `material`, `food`, `liquid`, `scroll`.
 | `stackMax` | material, food, scroll | Max carried in one stack. |
 | `use` | food, scroll, drinkable liquid | Need deltas and/or an effect. |
 | `use.hunger` `thirst` `fatigue` `cleanliness` `bladder` `bowels` | food / liquid | Added to that need when used. |
+| `traumaHeal` | food | Fixed trauma points removed when the item is eaten. `0` means none. Missing means none. |
 | `use.effect` | scroll | Only `escape_dungeon` in v1. The core finds the escape item by this effect, not by id. |
 | `drinkable` | liquid | If true, it can be drunk. |
 | `sipMl` | drinkable liquid | Millilitres per drink. |
@@ -77,7 +78,7 @@ Categories: `material`, `food`, `liquid`, `scroll`.
 
 A new need id has to be added to `use.properties` in the schema before a food can restore it.
 
-Samples: `wood`, `stone`, `berry`, `raw_meat`, `cooked_meat`, `dirty_water`, `clean_water`, `escape_scroll`.
+Samples: `wood`, `stone`, `berry` (traumaHeal 0), `raw_meat` (0), `cooked_meat` (12), `berry_wine` / ベリー酒 (30, plus `use.bladder` 15), `dirty_water`, `clean_water`, `escape_scroll`.
 
 ## tools.json — format `tool`
 
@@ -195,12 +196,12 @@ A new effect kind needs a schema change and a core branch. Pointing a new monste
 | `cost` | `{id,n}[]` | Consumables removed when placed. |
 | `occupies` | `floor` \| `edge` \| `cell` | Grid layer. Floors stack under furniture. Walls use an edge. |
 | `shape`, `color` | string | Presentation. |
-| `functions` | string[] | What the piece can do. Vocabulary: `sleep`, `cook`, `boil`, `heat`, `relief_bladder`, `relief_bowels`. |
+| `functions` | string[] | What the piece can do. Vocabulary: `sleep`, `cook`, `boil`, `heat`, `relief_bladder`, `relief_bowels`, `brew`. |
 | `heatBonus`, `heatRange` | number | Required if `functions` contains `heat`. Added to perceived temperature inside `heatRange` metres. The strongest fire wins; they do not add. |
 | `fuelItem` | string | Consumable burned to light a heat piece. |
 | `fuelMinutesPerItem` | number | Game minutes one fuel item burns. |
 
-Samples: `floor`, `wall`, `bed`, `campfire` / 焚火, `toilet_small` / 小便器, `toilet_large` / 大便器.
+Samples: `floor`, `wall`, `bed`, `campfire` / 焚火, `toilet_small` / 小便器, `toilet_large` / 大便器, `barrel` / 樽 (`functions: ["brew"]`, cost 4 wood).
 
 ## objects.json — format `object`
 
@@ -222,8 +223,17 @@ Samples: `berry_bush` / 茂み, `tree` / 木, `rock` / 岩, `pond` / 水辺, `ca
 | --- | --- | --- |
 | `cook` | `stationFunction`, `minutes`, `requireLit`, `input`, `output` | Turns item stacks into item stacks at a building whose `functions` include `stationFunction`. |
 | `process_liquid` | `stationFunction`, `minutes`, `requireLit`, `liquid.from`, `liquid.to`, `liquid.all` | Moves millilitres in the actor's container. `all: true` moves the whole amount. |
+| `brew` | `stationFunction` (`brew`), `minutes`, `liquid.id`, `liquid.ml`, `input`, `output`, optional `panelName` | One shared cycle per recipe for every barrel of that recipe. See below. |
 
-Samples: `cook_meat` / 肉を焼く, `boil_water` / 水を沸かす.
+Samples: `cook_meat` / 肉を焼く, `boil_water` / 水を沸かす, `brew_berry_wine` / ベリー酒 (400 ml clean water + 4 berries, 240 minutes, panel `ベリー`).
+
+### Brewing
+
+Barrels are buildings. Filling one barrel, from the actor's inventory and waterskin, adds exactly one recipe's inputs to a pool. All barrels of that recipe share one timer on the core, not a timer per barrel.
+
+`balance.json` category `brew` `joinProgress` (0.3) is the acceptance window. A fill at progress `<= joinProgress` joins the current cycle. A later fill is queued for the next cycle. Output count is `floor` of each pooled input divided by the recipe amount. Remainder stays in the pool and is never deleted. On completion the whole output is added to the shared stash in one step. If the stash is missing or the stack is full, the overflow stays on the recipe (`held`) until space exists. The companion may walk to a barrel and loiter `loiterMinutes` (0.15 game minutes) when `loiterIntervalMin` (40) has passed. That loiter does not move items.
+
+`getState().brews[]` is `{ recipe, name, barrels, brewing, queued, progress, line }`. `progress` is 0..1. The line looks like `ベリー樽 3　醇造中2・次回待ち1　33%`.
 
 ## needs.json — format `need`
 
@@ -260,6 +270,8 @@ The core finds a care record by **category + `params.mode`**, not by id. These p
 | `relief` | `bowels` | Bowel fixture. |
 | `sleep` | `nap` | Short rest. |
 | `sleep` | `bed` | Sleep until `untilHour`. |
+| `sleep` | `rest` | Bedridden trauma sleep. Length is the remaining points at the bed rate. |
+| `sleep` | `ground` | Bedridden sleep with no bed. Uses the ground rate. |
 
 Params that the core reads:
 
@@ -272,7 +284,8 @@ Params that the core reads:
 | `${needId}Add` / `${needId}Set` | Applied when the action finishes. |
 | `applyDebuff` | Debuff id applied on finish. |
 | `clearsAbducted` | If the sleeper is the avatar, clears the abducted flag. |
-| `clearsTrauma` | If the sleeper is traumatized, clears it. It does not clear someone else's flag. |
+| `traumaHeal` | Fixed trauma points removed when the care action finishes. The full wash uses this. There is no separate warm-bath building. |
+| `clearsTrauma` | Obsolete. Ignored. Trauma is points and is not cleared by finishing a sleep. |
 
 ## balance.json — format `tuning`
 
@@ -285,6 +298,8 @@ One record per category. The core selects by category.
 | `weather` | `windCold`, `rainCold`, `rainStartHour`, `rainEndHour`, `rainCleanlinessPerHour`, `indoorRemain` |
 | `combat` | `hitDie`, `hitThreshold`, `defendBonus`, `minDamage` |
 | `penalty` | `abductedMoveMul`, `reviveHpRatio`, `reviveNeedFloor`, `reviveFatigueMax`, `reviveUrgeMax`, `reviveBodyTemp` |
+| `trauma` | `pointsOnAcquire` (100), `maxPoints` (100), `bedPerHour` (8), `groundPerHour` (3) |
+| `brew` | `joinProgress` (0.3), `loiterMinutes` (0.15), `loiterIntervalMin` (40) |
 
 ## dungeon.json — format `dungeon`
 

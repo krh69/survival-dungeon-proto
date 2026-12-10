@@ -1,4 +1,5 @@
 import { pNum, pObj } from '../data/params'
+import { brewRunning } from './brew'
 import { bestFood, countOf, foodScore, waterTotal } from './items'
 import { isNight } from './needs'
 import type { Game } from './game'
@@ -44,19 +45,20 @@ function go(game: Game, actor: Actor, target: Entity, action: string | null, goa
   return true
 }
 
-function idleLine(actor: Actor): boolean {
-  return actor.busy?.kind === 'care' && actor.busy.payload.mode === 'idle'
+function sleepMode(actor: Actor): string {
+  return actor.busy?.kind === 'care' ? actor.busy.payload.mode ?? '' : ''
 }
 
 export function decide(game: Game, actor: Actor) {
   if (actor.category !== 'companion' || actor.abducted) return
   if (actor.busy) {
-    if (!idleLine(actor)) return
-    if ((actor.needs.fatigue ?? 0) <= 0) {
-      game.yieldBusy(actor, `${actor.name}は疲労が取れて起きた`)
-    } else if (urgent(game, actor)) {
-      game.yieldBusy(actor, `${actor.name}は用事があって目を覚ました`)
-    } else return
+    const mode = sleepMode(actor)
+    const rest = mode === 'idle' || mode === 'rest' || mode === 'ground'
+    if (!rest) return
+    if (mode === 'idle' && (actor.needs.fatigue ?? 0) <= 0) game.yieldBusy(actor, `${actor.name}は疲労が取れて起きた`)
+    else if (actor.traumatized && mode === 'idle') game.yieldBusy(actor, `${actor.name}は寝込むために起きた`)
+    else if (actor.traumatized ? bodyUrgent(game, actor) : urgent(game, actor)) game.yieldBusy(actor, `${actor.name}は用事があって目を覚ました`)
+    else return
   }
   if (game.state.mode === 'dungeon' && actor.inParty) {
     setGoal(game, actor, 'ダンジョンに同行')
@@ -145,6 +147,10 @@ export function decide(game: Game, actor: Actor) {
       return
     }
   }
+  if (actor.traumatized) {
+    bedridden(game, actor)
+    return
+  }
   if (actor.bodyTemp < num('warmBelowTemp')) {
     if (game.isIndoors(actor.pos)) {
       setGoal(game, actor, '屋内で暖を取る')
@@ -192,13 +198,6 @@ export function decide(game: Game, actor: Actor) {
       return
     }
   }
-  if (actor.traumatized && dist(actor.pos, actor.home) > 1.5) {
-    setGoal(game, actor, '拠点に戻る')
-    actor.aiTargetPos = { ...actor.home }
-    actor.aiTargetUid = null
-    actor.aiAction = null
-    return
-  }
   if ((actor.needs.fatigue ?? 0) >= num('idleSleepFatigue')) {
     const bed = nearest(
       game.buildingsWith('sleep').filter((e) => !e.occupiedBy || e.occupiedBy === actor.id),
@@ -209,24 +208,52 @@ export function decide(game: Game, actor: Actor) {
       return
     }
   }
-  if (actor.traumatized) {
-    if (dist(actor.pos, actor.home) > 1.5) {
-      setGoal(game, actor, '拠点に戻る')
-      actor.aiTargetPos = { ...actor.home }
-      actor.aiTargetUid = null
-      actor.aiAction = null
-    } else {
-      setGoal(game, actor, '拠点で待機')
-      actor.aiTargetPos = null
-      actor.aiTargetUid = null
-      actor.aiAction = null
+  if (brewRunning(game) && game.state.brewLoiterMin <= 0) {
+    const barrel = nearest(game.buildingsWith('brew'), actor.pos)
+    if (barrel) {
+      go(game, actor, barrel, `loiter:${barrel.uid}`, '樽を見回る')
+      return
     }
-    return
   }
   setGoal(game, actor, 'プレイヤーに付く')
   actor.aiTargetUid = game.player.id
   actor.aiTargetPos = null
   actor.aiAction = null
+}
+
+function bedridden(game: Game, actor: Actor) {
+  const bed = nearest(
+    game.buildingsWith('sleep').filter((e) => !e.occupiedBy || e.occupiedBy === actor.id),
+    actor.pos,
+  )
+  if (bed) {
+    go(game, actor, bed, `care:sleep:rest:${bed.uid}`, '寝込む')
+    return
+  }
+  if (dist(actor.pos, actor.home) > game.arriveDistance()) {
+    setGoal(game, actor, '拠点で寝込む')
+    actor.aiTargetPos = { ...actor.home }
+    actor.aiTargetUid = null
+    actor.aiAction = null
+    return
+  }
+  setGoal(game, actor, '寝込む')
+  actor.aiTargetPos = null
+  actor.aiTargetUid = null
+  actor.aiAction = null
+  game.performAs(actor, 'care:sleep:ground')
+}
+
+function bodyUrgent(game: Game, actor: Actor): boolean {
+  const chara = game.content.charas.get(actor.charaId)
+  if (!chara) return false
+  const ai = pObj(chara, 'aiParams')
+  const num = (k: string) => (typeof ai[k] === 'number' ? (ai[k] as number) : 0)
+  if (actor.needs.bladder >= num('toiletBladder') && nearest(game.buildingsWith('relief_bladder'), actor.pos)) return true
+  if (actor.needs.bowels >= num('toiletBowels') && nearest(game.buildingsWith('relief_bowels'), actor.pos)) return true
+  if (actor.needs.thirst <= num('drinkBelowThirst')) return true
+  if (actor.needs.hunger <= num('eatBelowHunger')) return true
+  return false
 }
 
 function urgent(game: Game, actor: Actor): boolean {
