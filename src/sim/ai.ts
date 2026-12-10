@@ -28,9 +28,10 @@ function nearest(list: Entity[], from: Vec3): Entity | null {
 }
 
 function go(game: Game, actor: Actor, target: Entity, action: string | null, goal: string): boolean {
-  setGoal(game, actor, goal)
   const stop = game.arriveDistance()
-  if (dist(actor.pos, target.pos) <= stop) {
+  const walking = dist(actor.pos, target.pos) > stop
+  setGoal(game, actor, walking ? `${target.name}へ向かう（${goal}）` : goal)
+  if (!walking) {
     actor.aiTargetUid = null
     actor.aiTargetPos = null
     actor.aiAction = null
@@ -138,9 +139,10 @@ export function decide(game: Game, actor: Actor) {
       actor.pos,
     )
     if (fire) {
-      setGoal(game, actor, '焚火で暖を取る')
+      const nearFire = dist(actor.pos, fire.pos) <= game.arriveDistance()
+      setGoal(game, actor, nearFire ? '焚火で暖を取る' : `${fire.name}へ向かう（暖を取る）`)
       actor.aiAction = null
-      if (dist(actor.pos, fire.pos) <= game.arriveDistance()) {
+      if (nearFire) {
         actor.aiTargetUid = null
       } else {
         actor.aiTargetUid = fire.uid

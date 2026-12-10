@@ -270,6 +270,7 @@ One record per category. The core selects by category.
 | --- | --- |
 | `time` | `gameMinutesPerRealSecondAt1x`, `defaultTimeScale`, `startHour`, `startDay` |
 | `field` | `interactRange`, `waterRange`, `worldClamp`, `arriveDistance`, `logNeedBucket`, `inventoryDetectCells` |
+| `weather` | `windCold`, `rainCold`, `rainStartHour`, `rainEndHour`, `rainCleanlinessPerHour`, `indoorRemain` |
 | `combat` | `hitDie`, `hitThreshold`, `defendBonus`, `minDamage` |
 | `penalty` | `abductedMoveMul`, `reviveHpRatio`, `reviveNeedFloor`, `reviveFatigueMax`, `reviveUrgeMax`, `reviveBodyTemp` |
 

@@ -25,7 +25,7 @@
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
         "name": { "type": "string", "minLength": 1 },
-        "category": { "type": "string", "enum": ["floor", "wall", "bed", "station", "toilet_small", "toilet_large"] },
+        "category": { "type": "string", "enum": ["floor", "wall", "bed", "station", "toilet_small", "toilet_large", "door", "window"] },
         "flavor": { "type": "string", "minLength": 1 },
         "tags": { "type": "array", "items": { "type": "string" } },
         "params": {

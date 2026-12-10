@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="128" viewBox="0 0 96 128">
+  <rect width="96" height="128" fill="#241612"/>
+  <ellipse cx="48" cy="28" rx="16" ry="14" fill="#8a3a2a"/>
+  <ellipse cx="48" cy="58" rx="22" ry="16" fill="#a34a34"/>
+  <ellipse cx="48" cy="96" rx="26" ry="18" fill="#8a3a2a"/>
+  <text x="48" y="122" text-anchor="middle" font-size="12" fill="#f0d0c4">Ant</text>
+</svg>

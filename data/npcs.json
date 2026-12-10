@@ -118,6 +118,92 @@
         "hostile": true,
         "huntable": false
       }
+    },
+    {
+      "id": "ant",
+      "name": "アント",
+      "category": "monster",
+      "flavor": "ただのアント。倍率はすべて 1。ティア 1 から出る。",
+      "params": {
+        "race": "ant",
+        "variant": "plain",
+        "tierMin": 1,
+        "multipliers": { "hp": 1, "attack": 1, "defense": 1, "hitBonus": 1 },
+        "skills": [],
+        "magic": [],
+        "image": "/monsters/ant.svg",
+        "speed": 0,
+        "shape": "image",
+        "color": "#8a3a2a",
+        "ai": "dungeon_enemy",
+        "hostile": true,
+        "huntable": false
+      }
+    },
+    {
+      "id": "ant_soldier",
+      "name": "アントの兵",
+      "category": "monster",
+      "flavor": "甲の厚い兵蟻。ティア 2 から出る。",
+      "params": {
+        "race": "ant",
+        "variant": "soldier",
+        "tierMin": 2,
+        "multipliers": { "hp": 1.4, "attack": 1.2, "defense": 1.4, "hitBonus": 1 },
+        "skills": [],
+        "magic": [],
+        "image": "/monsters/ant-soldier.svg",
+        "speed": 0,
+        "shape": "image",
+        "color": "#5c2418",
+        "ai": "dungeon_enemy",
+        "hostile": true,
+        "huntable": false
+      }
+    },
+    {
+      "id": "porx",
+      "name": "ポルクス",
+      "category": "monster",
+      "flavor": "ただのポルクス。倍率はすべて 1。獣なので肉が採れる。ティア 1 から出る。",
+      "params": {
+        "race": "porx",
+        "variant": "plain",
+        "tierMin": 1,
+        "multipliers": { "hp": 1, "attack": 1, "defense": 1, "hitBonus": 1 },
+        "skills": [],
+        "magic": [],
+        "drops": [{ "id": "porx_meat", "n": 1 }],
+        "image": "/monsters/porx.svg",
+        "speed": 0,
+        "shape": "image",
+        "color": "#c47a6a",
+        "ai": "dungeon_enemy",
+        "hostile": true,
+        "huntable": false
+      }
+    },
+    {
+      "id": "porx_brute",
+      "name": "ポルクスの巨躯",
+      "category": "monster",
+      "flavor": "一回り大きいポルクス。肉も採れる。ティア 2 から出る。",
+      "params": {
+        "race": "porx",
+        "variant": "brute",
+        "tierMin": 2,
+        "multipliers": { "hp": 1.6, "attack": 1.3, "defense": 1.2, "hitBonus": 1 },
+        "skills": [],
+        "magic": [],
+        "drops": [{ "id": "porx_meat", "n": 2 }],
+        "image": "/monsters/porx-brute.svg",
+        "speed": 0,
+        "shape": "image",
+        "color": "#8f4a42",
+        "ai": "dungeon_enemy",
+        "hostile": true,
+        "huntable": false
+      }
     }
   ]
 }

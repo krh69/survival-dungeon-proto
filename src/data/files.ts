@@ -32,6 +32,6 @@ export const REQUIRED_CARE: { category: string; mode: string }[] = [
   { category: 'sleep', mode: 'bed' },
 ]
 
-export const REQUIRED_TUNING = ['time', 'field', 'combat', 'penalty', 'regen']
+export const REQUIRED_TUNING = ['time', 'field', 'combat', 'penalty', 'regen', 'weather']
 
 export const BUILDING_FUNCTIONS = ['sleep', 'cook', 'boil', 'heat', 'relief_bladder', 'relief_bowels']

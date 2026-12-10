@@ -16,6 +16,19 @@
       }
     },
     {
+      "id": "cook_porx",
+      "name": "ポルクスの肉を焼く",
+      "category": "cook",
+      "flavor": "ポルクスの肉を焚火で焼肉にする。",
+      "params": {
+        "stationFunction": "cook",
+        "minutes": 8,
+        "requireLit": true,
+        "input": [{ "id": "porx_meat", "n": 1 }],
+        "output": [{ "id": "cooked_meat", "n": 1 }]
+      }
+    },
+    {
       "id": "boil_water",
       "name": "水を沸かす",
       "category": "process_liquid",

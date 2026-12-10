@@ -69,6 +69,7 @@
         "max": 100,
         "higherIsBetter": false,
         "perGameHour": 5,
+        "reliefMin": 30,
         "overflow": {
           "set": 0,
           "cleanlinessAdd": -25,
@@ -88,6 +89,7 @@
         "max": 100,
         "higherIsBetter": false,
         "perGameHour": 2,
+        "reliefMin": 40,
         "overflow": {
           "set": 0,
           "cleanlinessAdd": -30,

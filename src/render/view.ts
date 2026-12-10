@@ -428,11 +428,19 @@ function buildMesh(draw: Draw, grid: number): THREE.Group {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.45, 0.55), mat)
     mesh.position.y = 0.28
     add(mesh)
-  } else if (draw.shape === 'wall') {
+  } else if (draw.shape === 'wall' || draw.shape === 'door' || draw.shape === 'window') {
     const ns = draw.edge === 'n' || draw.edge === 's' || draw.edge == null
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(ns ? grid * 0.96 : 0.12, 1.5, ns ? 0.12 : grid * 0.96), mat)
     mesh.position.y = 0.75
     add(mesh)
+    if (draw.shape !== 'wall') {
+      const opening = new THREE.Mesh(
+        new THREE.BoxGeometry(ns ? grid * 0.42 : 0.16, draw.shape === 'door' ? 0.95 : 0.42, ns ? 0.16 : grid * 0.42),
+        new THREE.MeshLambertMaterial({ color: draw.shape === 'door' ? '#3a2416' : '#d7f1f8' }),
+      )
+      opening.position.y = draw.shape === 'door' ? 0.5 : 0.95
+      add(opening)
+    }
   } else if (draw.shape === 'floor') {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(grid * 0.96, 0.08, grid * 0.96), mat)
     mesh.position.y = 0.04

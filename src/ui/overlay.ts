@@ -1,5 +1,5 @@
 import type { Game } from '../sim/game'
-import { needRecords } from '../sim/needs'
+import { isRaining, needRecords } from '../sim/needs'
 import { shouldRedrawLog } from '../render/labels'
 
 export class Overlay {
@@ -26,10 +26,9 @@ export class Overlay {
     }
     const run = document.getElementById('runstate')
     if (run) {
-      const speed = `${game.state.timeScale}x`
       const paused = game.state.paused || game.state.timeScale <= 0
       run.className = paused ? 'paused' : 'running'
-      run.textContent = paused ? `停止中　${speed}` : `実行中　${speed}`
+      run.textContent = paused ? '停止中' : `${game.state.timeScale}倍速`
     }
     const banner = document.getElementById('banner')
     if (banner) {
@@ -114,9 +113,11 @@ export class Overlay {
     const status = document.getElementById('dyn-status')
     if (status) {
       const d = snap.dungeon
+      const weather = game.state.mode === 'field' ? (isRaining(game) ? '雨' : '風') : ''
+      const shelter = game.shelterWord(game.player.pos)
       status.textContent = d
         ? `${snap.clock.label}　${d.floor}階 ティア${d.tier}　地形:${d.landscapeName}　seed ${snap.seed}`
-        : `${snap.clock.label}　${snap.mode}　seed ${snap.seed}`
+        : `${snap.clock.label}　${snap.mode}　${shelter}　${weather}　seed ${snap.seed}`
     }
     for (const [cmd, on] of [
       ['pause', snap.paused],
@@ -136,7 +137,8 @@ export class Overlay {
       const inv = actor.inventory.map((s) => `${game.itemName(s.id)}x${s.n}`).join(', ') || 'なし'
       const water = Object.entries(actor.water.contentsMl).filter(([, ml]) => ml > 0).map(([k, ml]) => `${game.itemName(k)}${ml}ml`).join(', ') || '空'
       const deb = actor.debuffs.map((d) => d.name).join(', ') || 'なし'
-      host.innerHTML = `HP ${actor.hp}/${actor.maxHp}　体温 ${actor.bodyTemp}（体感 ${actor.perceivedTemp}）　検知x${actor.detectionMul}<br>`
+      const where = game.shelterWord(game.state.actors.find((a) => a.id === id)?.pos ?? game.player.pos)
+      host.innerHTML = `HP ${actor.hp}/${actor.maxHp}　体温 ${actor.bodyTemp}（体感 ${actor.perceivedTemp}）　${where}　検知x${actor.detectionMul}<br>`
         + `装備 ${esc(actor.equipment.weaponName)} 攻${actor.equipment.attack} / ${esc(actor.equipment.armorName)} 防${actor.equipment.defense}<br>`
         + `AI ${esc(actor.aiGoal || '-')} ${actor.busy ? '作業:' + esc(actor.busy) : ''} ${actor.traumatized ? 'トラウマ' : ''} ${actor.inParty ? '同行' : ''}<br>`
         + `デバフ ${esc(deb)}<br>所持 ${esc(inv)}<br>水 ${esc(water)}`

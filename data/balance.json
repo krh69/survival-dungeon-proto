@@ -66,6 +66,20 @@
         "minHunger": 25,
         "minThirst": 25
       }
+    },
+    {
+      "id": "tune_weather",
+      "name": "天候",
+      "category": "weather",
+      "flavor": "風は常にあり、午後は雨が降る。屋内でも寒さと雨の影響は一部残る。",
+      "params": {
+        "windCold": 3,
+        "rainCold": 6,
+        "rainStartHour": 15,
+        "rainEndHour": 18,
+        "rainCleanlinessPerHour": -3,
+        "indoorRemain": 0.6
+      }
     }
   ]
 }

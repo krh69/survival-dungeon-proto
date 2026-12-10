@@ -38,6 +38,7 @@
                   "perGameHour": { "type": "number" },
                   "collapseAt": { "type": "number" },
                   "wakeAt": { "type": "number" },
+                  "reliefMin": { "type": "number" },
                   "overflow": {
                     "type": "object",
                     "additionalProperties": false,

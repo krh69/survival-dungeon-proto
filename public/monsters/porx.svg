@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="128" viewBox="0 0 96 128">
+  <rect width="96" height="128" fill="#241816"/>
+  <ellipse cx="48" cy="40" rx="28" ry="24" fill="#c47a6a"/>
+  <ellipse cx="30" cy="28" rx="8" ry="10" fill="#c47a6a"/>
+  <ellipse cx="66" cy="28" rx="8" ry="10" fill="#c47a6a"/>
+  <ellipse cx="48" cy="92" rx="30" ry="22" fill="#a86254"/>
+  <text x="48" y="122" text-anchor="middle" font-size="12" fill="#f6ddd6">Porx</text>
+</svg>

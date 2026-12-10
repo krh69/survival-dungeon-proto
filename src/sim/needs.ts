@@ -58,7 +58,28 @@ export function ambientTemp(game: Game): number {
   return pNum(t, 'ambientNight')
 }
 
+export function isRaining(game: Game): boolean {
+  const w = game.content.tuning.get('weather')
+  if (!w || game.state.mode !== 'field') return false
+  const hour = hourOf(game.state.timeMin)
+  const start = pNum(w, 'rainStartHour')
+  const end = pNum(w, 'rainEndHour')
+  if (end > start) return hour >= start && hour < end
+  return hour >= start || hour < end
+}
+
 export function perceivedTemp(game: Game, actor: Actor): number {
+  let felt = ambientTemp(game)
+  const weather = game.content.tuning.get('weather')
+  if (weather && game.state.mode === 'field') {
+    felt -= pNum(weather, 'windCold')
+    if (isRaining(game)) felt -= pNum(weather, 'rainCold')
+    if (game.isIndoors(actor.pos)) {
+      const comfort = pNum(temperatureRec(game.content), 'comfortAmbient')
+      const remain = pNum(weather, 'indoorRemain')
+      if (felt < comfort) felt = comfort - (comfort - felt) * remain
+    }
+  }
   let bonus = 0
   for (const e of game.state.entities) {
     if (!e.lit || e.source !== 'building') continue
@@ -75,7 +96,7 @@ export function perceivedTemp(game: Game, actor: Actor): number {
     const armor = game.content.armor.get(actor.equipment.armor)
     if (armor) cold = pNum(armor, 'coldResist')
   }
-  return ambientTemp(game) + bonus + cold
+  return felt + bonus + cold
 }
 
 function targetBody(game: Game, perceived: number): number {
@@ -183,6 +204,13 @@ export function driftActor(game: Game, actor: Actor, dmins: number) {
     if (rec.id === 'fatigue' && sleeping) {
       per = typeof sleepCare?.params.fatiguePerHour === 'number' ? sleepCare.params.fatiguePerHour : 0
     }
+    if (rec.id === 'cleanliness' && isRaining(game)) {
+      const weather = game.content.tuning.get('weather')
+      if (weather) {
+        const remain = game.isIndoors(actor.pos) ? pNum(weather, 'indoorRemain') : 1
+        per += pNum(weather, 'rainCleanlinessPerHour') * remain
+      }
+    }
     const before = actor.needs[rec.id] ?? pNum(rec, 'initial')
     const next = clamp(before + (per * dmins) / 60, pNum(rec, 'min'), pNum(rec, 'max'))
     actor.needs[rec.id] = next
@@ -243,12 +271,50 @@ export function collapseReason(game: Game, actor: Actor): string | null {
   return null
 }
 
+function reliefMin(game: Game, id: string): number {
+  const rec = game.content.needs.get(id)
+  return typeof rec?.params.reliefMin === 'number' ? rec.params.reliefMin : 0
+}
+
+function applyRelief(game: Game, actor: Actor, care: Rec) {
+  const mode = String(care.params.mode ?? '')
+  const bladder = actor.needs.bladder ?? 0
+  const bowels = actor.needs.bowels ?? 0
+  const bMin = reliefMin(game, 'bladder')
+  const wMin = reliefMin(game, 'bowels')
+  if (mode === 'bladder') {
+    if (bladder >= bMin) changeNeed(game, actor, 'bladder', 0, 'set', care.name)
+    return
+  }
+  if (mode === 'bowels') {
+    if (bowels >= wMin) changeNeed(game, actor, 'bowels', 0, 'set', care.name)
+    if (bladder >= bMin) {
+      changeNeed(game, actor, 'bladder', 0, 'set', care.name)
+      game.log('action', `${actor.name}は大便と一緒に小便した`)
+    }
+    return
+  }
+  if (bladder >= bMin && typeof care.params.bladderAdd === 'number') {
+    changeNeed(game, actor, 'bladder', care.params.bladderAdd, 'add', care.name)
+  }
+  if (bowels >= wMin && typeof care.params.bowelsAdd === 'number') {
+    changeNeed(game, actor, 'bowels', care.params.bowelsAdd, 'add', care.name)
+  }
+  if (bowels >= wMin && bladder >= bMin) game.log('action', `${actor.name}は排泄と一緒に小便した`)
+  if (typeof care.params.cleanlinessAdd === 'number') {
+    changeNeed(game, actor, 'cleanliness', care.params.cleanlinessAdd, 'add', care.name)
+  }
+}
+
 export function applyCare(game: Game, actor: Actor, care: Rec) {
-  for (const rec of needRecords(game.content)) {
-    const set = care.params[`${rec.id}Set`]
-    const add = care.params[`${rec.id}Add`]
-    if (typeof set === 'number') changeNeed(game, actor, rec.id, set, 'set', care.name)
-    if (typeof add === 'number') changeNeed(game, actor, rec.id, add, 'add', care.name)
+  if (care.category === 'relief') applyRelief(game, actor, care)
+  else {
+    for (const rec of needRecords(game.content)) {
+      const set = care.params[`${rec.id}Set`]
+      const add = care.params[`${rec.id}Add`]
+      if (typeof set === 'number') changeNeed(game, actor, rec.id, set, 'set', care.name)
+      if (typeof add === 'number') changeNeed(game, actor, rec.id, add, 'add', care.name)
+    }
   }
   if (care.params.clearsAbducted === true && actor.category === 'avatar' && game.state.flags.playerAbducted) {
     game.state.flags.playerAbducted = false

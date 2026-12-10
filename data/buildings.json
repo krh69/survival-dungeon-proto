@@ -25,7 +25,9 @@
         "occupies": "edge",
         "shape": "wall",
         "color": "#c4b49a",
-        "functions": []
+        "functions": [],
+        "encloses": true,
+        "passable": false
       }
     },
     {
@@ -82,6 +84,38 @@
         "shape": "toilet",
         "color": "#6e7f55",
         "functions": ["relief_bowels"]
+      }
+    },
+    {
+      "id": "door",
+      "name": "扉",
+      "category": "door",
+      "flavor": "ある壁を、人が通れる扉つきの壁に置き換える。囲いには数える。",
+      "params": {
+        "cost": [{ "id": "wood", "n": 2 }],
+        "occupies": "edge",
+        "shape": "door",
+        "color": "#8a5a32",
+        "functions": [],
+        "encloses": true,
+        "passable": true,
+        "replaces": "wall"
+      }
+    },
+    {
+      "id": "window",
+      "name": "窓",
+      "category": "window",
+      "flavor": "ある壁を、通れない窓つきの壁に置き換える。囲いには数える。",
+      "params": {
+        "cost": [{ "id": "wood", "n": 1 }, { "id": "stone", "n": 1 }],
+        "occupies": "edge",
+        "shape": "window",
+        "color": "#9ec9d6",
+        "functions": [],
+        "encloses": true,
+        "passable": false,
+        "replaces": "wall"
       }
     }
   ]

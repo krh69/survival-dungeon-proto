@@ -16,7 +16,7 @@
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
         "name": { "type": "string", "minLength": 1 },
-        "category": { "type": "string", "enum": ["time", "field", "combat", "penalty", "regen"] },
+        "category": { "type": "string", "enum": ["time", "field", "combat", "penalty", "regen", "weather"] },
         "flavor": { "type": "string", "minLength": 1 },
         "tags": { "type": "array", "items": { "type": "string" } },
         "params": { "type": "object" }
@@ -112,6 +112,26 @@
                   "thirstPerHp": { "type": "number", "minimum": 0 },
                   "minHunger": { "type": "number" },
                   "minThirst": { "type": "number" }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "category": { "const": "weather" } }, "required": ["category"] },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": true,
+                "required": ["windCold", "rainCold", "rainStartHour", "rainEndHour", "rainCleanlinessPerHour", "indoorRemain"],
+                "properties": {
+                  "windCold": { "type": "number", "minimum": 0 },
+                  "rainCold": { "type": "number", "minimum": 0 },
+                  "rainStartHour": { "type": "number", "minimum": 0, "maximum": 24 },
+                  "rainEndHour": { "type": "number", "minimum": 0, "maximum": 24 },
+                  "rainCleanlinessPerHour": { "type": "number" },
+                  "indoorRemain": { "type": "number", "minimum": 0, "maximum": 1 }
                 }
               }
             }

@@ -6,15 +6,15 @@
       "id": "cave",
       "name": "洞窟",
       "category": "cave",
-      "flavor": "岩の洞窟。この試作ではゴブリンが出る。",
-      "params": { "races": ["goblin"] }
+      "flavor": "岩の洞窟。ゴブリンとアントが出る。",
+      "params": { "races": ["goblin", "ant"] }
     },
     {
       "id": "ruins",
       "name": "遺跡",
       "category": "ruins",
-      "flavor": "崩れた石造りの通路。出現する種族は races が決める。",
-      "params": { "races": ["goblin"] }
+      "flavor": "崩れた石造りの通路。ゴブリンとポルクスが出る。",
+      "params": { "races": ["goblin", "porx"] }
     },
     {
       "id": "civilized",
@@ -27,15 +27,15 @@
       "id": "outdoors",
       "name": "屋外",
       "category": "outdoors",
-      "flavor": "ダンジョンの中なのに空が見える区画。",
-      "params": { "races": ["goblin"] }
+      "flavor": "ダンジョンの中なのに空が見える区画。ゴブリン、アント、ポルクスが出る。",
+      "params": { "races": ["goblin", "ant", "porx"] }
     },
     {
       "id": "eldritch",
       "name": "異界",
       "category": "eldritch",
-      "flavor": "形の崩れた異界。種族を足すときはこの races に id を書く。",
-      "params": { "races": ["goblin"] }
+      "flavor": "形の崩れた異界。ゴブリンとアントが出る。",
+      "params": { "races": ["goblin", "ant"] }
     }
   ]
 }

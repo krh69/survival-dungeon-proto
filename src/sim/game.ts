@@ -1,6 +1,7 @@
 import { pBool, pNum, pObj, pStr, stacks, stacksOf, strList } from '../data/params'
 import type { Content, Rec } from '../data/types'
 import { decide } from './ai'
+import { canonicalEdge, cellOf, shelterSets } from './shelter'
 import { strike } from './combat'
 import { DIR_JA, DIRS, DX, DY, generateMaze, OPP } from './dungeon'
 import { pickFrom, rollFloor } from './monsters'
@@ -42,12 +43,16 @@ export class Game {
   state: GameState
   rng: Rng
   private collapseLock = false
+  private solidEdges = new Set<string>()
+  private indoorCells = new Set<string>()
+  private shelterWas = new Map<string, boolean>()
 
   constructor(content: Content, opts?: { seed?: number }) {
     this.content = content
     const seed = opts?.seed ?? 1
     this.rng = new Rng(seed)
     this.state = this.makeState(seed)
+    this.refreshShelter()
     this.log('system', 'コア起動')
     for (const rec of content.livestock) {
       const enabled = pBool(rec, 'enabled')
@@ -140,6 +145,9 @@ export class Game {
     }
     this.tickEntities(dmins)
     this.tickNpcMove(dmins)
+    if (this.state.mode === 'field') {
+      for (const actor of this.state.actors) this.noteShelter(actor)
+    }
     const prev = Math.floor(this.state.timeMin)
     this.state.timeMin += dmins
     for (const actor of this.state.actors) {
@@ -161,8 +169,11 @@ export class Game {
     let speed = pNum(chara, 'speed') * actor.moveMul
     if (this.state.flags.playerAbducted) speed *= pNum(tuningRec(this.content, 'penalty'), 'abductedMoveMul')
     const limit = pNum(tuningRec(this.content, 'field'), 'worldClamp')
-    actor.pos.x = clamp(actor.pos.x + (dx / len) * speed * dt, -limit, limit)
-    actor.pos.z = clamp(actor.pos.z + (dz / len) * speed * dt, -limit, limit)
+    const nx = clamp(actor.pos.x + (dx / len) * speed * dt, -limit, limit)
+    const nz = clamp(actor.pos.z + (dz / len) * speed * dt, -limit, limit)
+    const next = this.slide(actor.pos.x, actor.pos.z, nx, nz)
+    actor.pos.x = next.x
+    actor.pos.z = next.z
     actor.yaw = Math.atan2(dx, dz)
   }
 
@@ -404,6 +415,8 @@ export class Game {
     const def = this.content.buildings.get(defId)
     if (!def) return false
     const occupies = pStr(def, 'occupies')
+    const replaces = typeof def.params.replaces === 'string' ? def.params.replaces : ''
+    let replaced: Entity | null = null
     for (const ent of this.state.entities) {
       if (ent.source !== 'building' || ent.gx !== gx || ent.gz !== gz) continue
       const other = this.content.buildings.get(ent.defId)
@@ -411,8 +424,15 @@ export class Game {
       const o = pStr(other, 'occupies')
       if (occupies === 'floor' && o === 'floor') return this.fail('そこには床がある')
       if (occupies === 'cell' && o === 'cell') return this.fail('そのマスはふさがっている')
-      if (occupies === 'edge' && o === 'edge' && ent.edge === edge) return this.fail('その辺には壁がある')
+      if (occupies === 'edge' && o === 'edge' && ent.edge === edge) {
+        if (replaces === 'wall' && other.params.encloses === true && typeof other.params.replaces !== 'string') {
+          replaced = ent
+          continue
+        }
+        return this.fail('その辺には壁がある')
+      }
     }
+    if (replaces === 'wall' && !replaced) return this.fail('そこに壁がない')
     const pos = this.buildingPos(gx, gz, occupies === 'edge' ? edge : null)
     const limit = pNum(tuningRec(this.content, 'field'), 'worldClamp')
     if (Math.abs(pos.x) > limit + 1 || Math.abs(pos.z) > limit + 1) return this.fail('マップの外には置けない')
@@ -421,6 +441,7 @@ export class Game {
       if (countOf(this.player.inventory, cost.id) < cost.n) return this.fail(`${def.name}の材料が足りない`)
     }
     for (const cost of costs) removeItems(this.player.inventory, cost.id, cost.n)
+    if (replaced) this.state.entities = this.state.entities.filter((e) => e !== replaced)
     const ent = this.makeEntity({
       uid: `b${this.state.uidSerial++}`,
       defId: def.id,
@@ -434,8 +455,57 @@ export class Game {
       edge: occupies === 'edge' ? edge : null,
     })
     this.state.entities.push(ent)
-    this.log('action', `設置 ${def.name} (${gx},${gz}${occupies === 'edge' ? ' ' + edge : ''})`)
+    this.refreshShelter()
+    this.log('action', replaced ? `${replaced.name}を${def.name}に置き換えた (${gx},${gz} ${edge})` : `設置 ${def.name} (${gx},${gz}${occupies === 'edge' ? ' ' + edge : ''})`)
     return true
+  }
+
+  isIndoors(pos: Vec3): boolean {
+    if (this.state.mode !== 'field') return false
+    const cell = cellOf(pos, this.content.worldMeta.grid)
+    return this.indoorCells.has(`${cell.gx},${cell.gz}`)
+  }
+
+  shelterWord(pos: Vec3): string {
+    return this.state.mode === 'field' ? (this.isIndoors(pos) ? '屋内' : '屋外') : 'ダンジョン'
+  }
+
+  private refreshShelter() {
+    const built = shelterSets(this.content, this.state.entities)
+    this.solidEdges = built.solid
+    this.indoorCells = built.indoor
+  }
+
+  private noteShelter(actor: Actor) {
+    const inside = this.isIndoors(actor.pos)
+    const prev = this.shelterWas.get(actor.id)
+    this.shelterWas.set(actor.id, inside)
+    if (prev === undefined || prev === inside) return
+    this.log('need', `${actor.name}は${inside ? '屋内' : '屋外'}になった`)
+  }
+
+  private slide(x: number, z: number, nx: number, nz: number): Vec3 {
+    const g = this.content.worldMeta.grid
+    const span = Math.hypot(nx - x, nz - z)
+    const steps = Math.max(1, Math.ceil(span / (g * 0.35)))
+    let cx = x
+    let cz = z
+    for (let i = 1; i <= steps; i++) {
+      const tx = x + ((nx - x) * i) / steps
+      const tz = z + ((nz - z) * i) / steps
+      const gx0 = Math.round(cx / g)
+      const gz0 = Math.round(cz / g)
+      let rx = tx
+      let rz = tz
+      const gx1 = Math.round(tx / g)
+      if (gx1 !== gx0 && this.solidEdges.has(canonicalEdge(gx0, gz0, gx1 > gx0 ? 'e' : 'w'))) rx = cx
+      const mid = Math.round(rx / g)
+      const gz1 = Math.round(tz / g)
+      if (gz1 !== gz0 && this.solidEdges.has(canonicalEdge(mid, gz0, gz1 > gz0 ? 's' : 'n'))) rz = cz
+      cx = rx
+      cz = rz
+    }
+    return { x: cx, y: 0, z: cz }
   }
 
   setNeed(id: string, needId: string, value: number) {
@@ -490,6 +560,8 @@ export class Game {
     this.rng = new Rng(next)
     this.state = this.makeState(next)
     this.state.epoch = epoch
+    this.shelterWas.clear()
+    this.refreshShelter()
     this.log('system', '状態をリセットした')
     for (const c of this.companions) decide(this, c)
   }
@@ -904,12 +976,13 @@ export class Game {
       if (d > stop) {
         const speed = pNum(this.content.charas.get(actor.charaId)!, 'speed')
         const step = Math.min(d - stop, speed * dmins)
-        actor.pos.x += ((target.x - actor.pos.x) / d) * step
-        actor.pos.z += ((target.z - actor.pos.z) / d) * step
-        actor.yaw = Math.atan2(target.x - actor.pos.x, target.z - actor.pos.z)
+        const nx = actor.pos.x + ((target.x - actor.pos.x) / d) * step
+        const nz = actor.pos.z + ((target.z - actor.pos.z) / d) * step
         const limit = pNum(tuningRec(this.content, 'field'), 'worldClamp')
-        actor.pos.x = clamp(actor.pos.x, -limit, limit)
-        actor.pos.z = clamp(actor.pos.z, -limit, limit)
+        const next = this.slide(actor.pos.x, actor.pos.z, clamp(nx, -limit, limit), clamp(nz, -limit, limit))
+        actor.yaw = Math.atan2(target.x - actor.pos.x, target.z - actor.pos.z)
+        actor.pos.x = next.x
+        actor.pos.z = next.z
       } else if (actor.aiAction) {
         const action = actor.aiAction
         actor.aiAction = null
@@ -1165,6 +1238,10 @@ export class Game {
     const care = findCare(this.content, category, mode)
     if (!care) return this.fail(`ケアがない ${category}/${mode}`)
     if (this.state.mode === 'dungeon' && category === 'sleep') return this.fail('ダンジョンの休息は「休憩」。奇襲の危険がある')
+    if (category === 'relief') {
+      const blocked = this.reliefBlocked(actor, mode)
+      if (blocked) return this.fail(blocked)
+    }
     if (care.params.requires === 'water' && !this.objectsByCategory('water').some((e) => dist(actor.pos, e.pos) <= this.waterRange())) {
       return this.fail(`${care.name}には水辺が必要`)
     }
@@ -1548,13 +1625,36 @@ export class Game {
 
   private winCombat() {
     const d = this.state.dungeon
-    const name = this.state.combat?.enemyName ?? ''
+    const combat = this.state.combat
+    const name = combat?.enemyName ?? ''
+    const enemy = combat ? this.content.charas.get(combat.enemyId) : undefined
     if (d) {
       d.phase = 'explore'
       d.cells[d.y][d.x].checked = true
     }
     this.state.combat = null
     this.log('combat', `${name}を倒した`)
+    if (!enemy) return
+    for (const y of stacks(enemy, 'drops')) {
+      const added = addItems(this.player.inventory, y.id, y.n, stackMaxOf(this.content, y.id))
+      this.log('action', `${name}から${this.itemName(y.id)}x${added}を得た`)
+    }
+  }
+
+  private reliefMin(id: string): number {
+    const rec = this.content.needs.get(id)
+    return typeof rec?.params.reliefMin === 'number' ? rec.params.reliefMin : 0
+  }
+
+  private reliefBlocked(actor: Actor, mode: string): string | null {
+    const bladder = actor.needs.bladder ?? 0
+    const bowels = actor.needs.bowels ?? 0
+    const bMin = this.reliefMin('bladder')
+    const wMin = this.reliefMin('bowels')
+    if (mode === 'bladder' && bladder < bMin) return `尿意が${bMin}未満では小便できない`
+    if (mode === 'bowels' && bowels < wMin) return `便意が${wMin}未満では大便できない`
+    if (mode === 'open' && bladder < bMin && bowels < wMin) return 'まだ排泄するほど溜まっていない'
+    return null
   }
 
   private escapeDungeon(actor: Actor) {

@@ -31,6 +31,13 @@
       "params": { "stackMax": 10, "use": { "hunger": 8, "cleanliness": -8 } }
     },
     {
+      "id": "porx_meat",
+      "name": "ポルクスの肉",
+      "category": "food",
+      "flavor": "ポルクスから採った獣肉。生でも食べられる。焼いたほうがいい。",
+      "params": { "stackMax": 10, "use": { "hunger": 10, "cleanliness": -6 } }
+    },
+    {
       "id": "cooked_meat",
       "name": "焼肉",
       "category": "food",

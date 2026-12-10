@@ -13,6 +13,30 @@
         "defense": 1,
         "hitBonus": 1
       }
+    },
+    {
+      "id": "ant",
+      "name": "アント",
+      "category": "base",
+      "flavor": "通路を塞ぐ大型の蟻。人型ではない。個体の強さは、この基礎値に NPC の倍率と階のティアを掛ける。",
+      "params": {
+        "hp": 9,
+        "attack": 3,
+        "defense": 2,
+        "hitBonus": 1
+      }
+    },
+    {
+      "id": "porx",
+      "name": "ポルクス",
+      "category": "base",
+      "flavor": "豚とゴリラを合わせた獣。オークではなく、新しい種で、人型の亜人には数えない。倒すと肉が採れる。",
+      "params": {
+        "hp": 18,
+        "attack": 5,
+        "defense": 2,
+        "hitBonus": 0
+      }
     }
   ]
 }

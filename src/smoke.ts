@@ -70,7 +70,12 @@ function main() {
   check(loaded.ok, `data should validate: ${loaded.errors.map((e) => e.message).join('; ')}`)
   check(loaded.weapons.size === 1, 'one weapon')
   check(loaded.charas.has('goblin') && loaded.charas.has('companion') && loaded.charas.has('deer'), 'npcs share chara format')
-  check(loaded.races.has('goblin') && loaded.landscapes.size === 5, 'race and five landscapes')
+  check(loaded.races.has('goblin') && loaded.races.has('ant') && loaded.races.has('porx') && loaded.landscapes.size === 5, 'races and five landscapes')
+  check(((loaded.landscapes.get('outdoors')?.params.races as string[]) ?? []).length >= 3, 'outdoors lists several races')
+  check(loaded.charas.get('ant_soldier')?.params.tierMin === 2, 'ant soldier unlocks at tier 2')
+  const porx = loaded.charas.get('porx')
+  const porxMul = porx?.params.multipliers as { hp: number; attack: number; defense: number; hitBonus: number } | undefined
+  check(!!porxMul && porxMul.hp === 1 && porxMul.attack === 1 && porxMul.defense === 1 && porxMul.hitBonus === 1, 'porx plain multipliers are 1')
 
   const broken = readRaw()
   const weapons = broken.raws.find((r) => r.name === 'weapons.json')
@@ -550,6 +555,119 @@ function main() {
   g.perform(`attack:${deer.uid}`)
   check(Math.abs(deer.hp - 50) < 0.01, `weapon param drives damage, hp ${deer.hp}`)
   weapon.params.attack = old
+
+  g.give('player', 'wood', 8)
+  g.give('player', 'stone', 2)
+  for (const edge of ['n', 'e', 's', 'w'] as const) check(g.placeAt('wall', 6, 6, edge), `room wall ${edge}`)
+  check(g.placeAt('door', 6, 6, 'w'), 'door replaces the west wall')
+  check(!g.state.entities.some((e) => e.defId === 'wall' && e.gx === 6 && e.gz === 6 && e.edge === 'w'), 'west wall was removed')
+  check(g.state.entities.some((e) => e.defId === 'door' && e.gx === 6 && e.gz === 6 && e.edge === 'w'), 'door stands on the west edge')
+  check(!g.placeAt('wall', 6, 6, 'w'), 'door still occupies the west edge')
+  g.teleport('player', 12, 12)
+  g.setHour(0)
+  g.advance(0.01)
+  check(g.isIndoors(g.player.pos), 'closed room with a door is indoors')
+  check(hasLog(g, '屋内になった'), 'entering shelter is logged')
+  const inside = g.snapshot().actors.find((a) => a.id === 'player')!.perceivedTemp
+  g.teleport('player', 12, 16)
+  g.advance(0.01)
+  check(!g.isIndoors(g.player.pos), 'outside the room is outdoors')
+  check(hasLog(g, '屋外になった'), 'leaving shelter is logged')
+  const outside = g.snapshot().actors.find((a) => a.id === 'player')!.perceivedTemp
+  check(inside > outside && inside < 14, `indoors attenuates cold (${inside} vs ${outside})`)
+  g.teleport('player', 12, 12)
+  g.moveAvatar(-1, 0, 1)
+  check(Math.round(g.player.pos.x / 2) < 6, `door is passable x=${g.player.pos.x}`)
+  g.teleport('player', 12, 12)
+  g.moveAvatar(0, -1, 1)
+  check(Math.round(g.player.pos.z / 2) === 6, `north wall blocks z=${g.player.pos.z}`)
+  check(g.placeAt('window', 6, 6, 'n'), 'window replaces the north wall')
+  g.teleport('player', 12, 12)
+  g.moveAvatar(0, -1, 1)
+  check(Math.round(g.player.pos.z / 2) === 6, `window blocks z=${g.player.pos.z}`)
+
+  g.setNeed('player', 'bladder', 20)
+  g.setNeed('player', 'bowels', 20)
+  g.player.busy = null
+  g.perform('care:relief:open')
+  check(!g.player.busy, 'relief below the thresholds does not start')
+  g.setNeed('player', 'bladder', 50)
+  g.setNeed('player', 'bowels', 20)
+  g.perform('care:relief:open')
+  g.advance(1)
+  check(g.player.needs.bladder < 50 && g.player.needs.bowels >= 19, `open relief only urine ${g.player.needs.bladder}/${g.player.needs.bowels}`)
+  g.teleport('player', poo.pos.x + 0.4, poo.pos.z)
+  g.setNeed('player', 'bowels', 50)
+  g.setNeed('player', 'bladder', 40)
+  g.perform(`care:relief:bowels:${poo.uid}`)
+  g.advance(1)
+  check(g.player.needs.bowels === 0 && g.player.needs.bladder === 0, 'defecation also urinates')
+  check(hasLog(g, '一緒に小便'), 'simultaneous urine is logged')
+
+  g.companion.busy = null
+  g.companion.traumatized = false
+  g.companion.inventory = g.companion.inventory.filter((s) => s.id !== 'berry' && s.id !== 'cooked_meat' && s.id !== 'raw_meat' && s.id !== 'porx_meat')
+  g.give('player', 'cooked_meat', 1)
+  const stashBox = g.objectsByCategory('stash')[0]
+  g.teleport('player', stashBox.pos.x + 0.3, stashBox.pos.z)
+  check(g.transferItem('player', 'stash', 'cooked_meat'), 'stage cooked meat in the stash')
+  g.setNeed('companion', 'hunger', 20)
+  g.setNeed('companion', 'thirst', 90)
+  g.setNeed('companion', 'bladder', 0)
+  g.setNeed('companion', 'bowels', 0)
+  g.setNeed('companion', 'fatigue', 0)
+  g.setBodyTemp('companion', 36.8)
+  g.teleport('companion', stashBox.pos.x + 6, stashBox.pos.z)
+  const beforeStash = g.companion.pos.x
+  g.advance(8)
+  check(Math.abs(g.companion.pos.x - beforeStash) > 1, 'companion walks to the stash')
+  check(g.companion.needs.hunger > 25, `companion eats food from the stash ${g.companion.needs.hunger}`)
+  check(hasLog(g, '荷物'), 'stash trip is logged')
+  g.setNeed('companion', 'hunger', 90)
+  g.setNeed('companion', 'bladder', 90)
+  g.setNeed('companion', 'bowels', 0)
+  g.companion.busy = null
+  g.teleport('companion', pee.pos.x + 6, pee.pos.z)
+  g.advance(8)
+  check(g.companion.needs.bladder < 5, `companion walks to the urine toilet ${g.companion.needs.bladder}`)
+  g.setNeed('companion', 'bowels', 80)
+  g.setNeed('companion', 'bladder', 10)
+  g.companion.busy = null
+  g.teleport('companion', poo.pos.x + 6, poo.pos.z)
+  g.advance(8)
+  check(g.companion.needs.bowels < 5, `companion walks to the bowel toilet ${g.companion.needs.bowels}`)
+  g.setHour(22)
+  g.setNeed('companion', 'fatigue', 90)
+  g.setNeed('companion', 'hunger', 90)
+  g.setNeed('companion', 'thirst', 90)
+  g.setNeed('companion', 'bladder', 0)
+  g.setNeed('companion', 'bowels', 0)
+  g.setBodyTemp('companion', 36.8)
+  g.companion.busy = null
+  g.teleport('companion', bed.pos.x + 6, bed.pos.z)
+  g.advance(8)
+  check(!!g.companion.busy || g.companion.needs.fatigue < 90, `companion goes to bed ${g.companion.needs.fatigue}`)
+  check(hasLog(g, 'へ向かう') || hasLog(g, '眠'), 'companion movement or sleep is logged')
+
+  near(g, 'cave_mouth')
+  g.setNeed('player', 'hunger', 80)
+  g.setNeed('player', 'thirst', 80)
+  g.perform('enter_cave')
+  if (live().mode === 'dungeon') {
+    g.debugForceCombat()
+    const fight = g.state.combat
+    if (fight) {
+      fight.enemyId = 'porx'
+      fight.enemyName = 'ポルクス'
+      fight.enemyHp = 1
+      g.clearRolls()
+      g.queueRolls([0.99])
+      g.perform('combat_fight')
+    }
+    check(g.count('player', 'porx_meat') > 0, 'porx drops edible meat')
+    g.perform('dungeon_up')
+  }
+  check(live().mode === 'field', 'returned from the porx fight')
 
   const stashEnt = g.objectsByCategory('stash')[0]
   g.teleport('companion', stashEnt.pos.x + 20, stashEnt.pos.z)
