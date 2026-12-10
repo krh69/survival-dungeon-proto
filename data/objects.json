@@ -1,0 +1,98 @@
+{
+  "format": "object",
+  "formatVersion": 1,
+  "records": [
+    {
+      "id": "berry_bush",
+      "name": "茂み",
+      "category": "resource",
+      "flavor": "ベリーが実る低い茂み。取り尽くすと、しばらく生えない。",
+      "params": {
+        "shape": "bush",
+        "color": "#2e8b57",
+        "interact": "gather",
+        "yield": [{ "id": "berry", "n": 2 }],
+        "charges": 3,
+        "regrowMinutes": 30,
+        "gatherMinutes": 0.6
+      }
+    },
+    {
+      "id": "tree",
+      "name": "木",
+      "category": "resource",
+      "flavor": "一本だけ立つ木。木材が採れる。",
+      "params": {
+        "shape": "tree",
+        "color": "#2f6b3a",
+        "interact": "gather",
+        "yield": [{ "id": "wood", "n": 2 }],
+        "charges": 6,
+        "regrowMinutes": 40,
+        "gatherMinutes": 0.8
+      }
+    },
+    {
+      "id": "rock",
+      "name": "岩",
+      "category": "resource",
+      "flavor": "地面から出ている岩。石材が採れる。",
+      "params": {
+        "shape": "rock",
+        "color": "#8a8f93",
+        "interact": "gather",
+        "yield": [{ "id": "stone", "n": 2 }],
+        "charges": 4,
+        "regrowMinutes": 40,
+        "gatherMinutes": 0.8
+      }
+    },
+    {
+      "id": "pond",
+      "name": "水辺",
+      "category": "water",
+      "flavor": "汲める水際。すすぐことも、全身を洗うこともできる。",
+      "params": {
+        "shape": "water",
+        "color": "#3a8fd0",
+        "interact": "water",
+        "liquid": "dirty_water"
+      }
+    },
+    {
+      "id": "cave_mouth",
+      "name": "洞窟",
+      "category": "cave",
+      "flavor": "フィールドとダンジョンをつなぐ入口。仲間が同行できる。",
+      "params": {
+        "shape": "cave",
+        "color": "#2a2a2a",
+        "interact": "cave"
+      }
+    },
+    {
+      "id": "supply_stash",
+      "name": "荷物",
+      "category": "stash",
+      "flavor": "拠点の荷置き。仲間もここから食べ物を取る。",
+      "params": {
+        "shape": "stash",
+        "color": "#a67c52",
+        "interact": "stash",
+        "startingItems": [{ "id": "escape_scroll", "n": 1 }]
+      }
+    },
+    {
+      "id": "farm_plot",
+      "name": "畑",
+      "category": "farm_placeholder",
+      "flavor": "耕しただけの畝。農業と畜産のシミュレーションはまだ接続していない。",
+      "params": {
+        "shape": "farm",
+        "color": "#6b4f2a",
+        "interact": "none",
+        "note": "placeholder"
+      }
+    }
+  ]
+}

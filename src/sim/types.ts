@@ -1,0 +1,172 @@
+export interface Vec3 {
+  x: number
+  y: number
+  z: number
+}
+
+export interface Stack {
+  id: string
+  n: number
+}
+
+export type DirName = 'n' | 'e' | 's' | 'w'
+
+export interface Busy {
+  remainingMin: number
+  label: string
+  kind: string
+  payload: Record<string, string>
+}
+
+export interface ActiveDebuff {
+  id: string
+  name: string
+  remainingMin: number | null
+}
+
+export interface Actor {
+  id: string
+  charaId: string
+  name: string
+  category: string
+  home: Vec3
+  pos: Vec3
+  yaw: number
+  hp: number
+  maxHp: number
+  needs: Record<string, number>
+  bodyTemp: number
+  debuffs: ActiveDebuff[]
+  inventory: Stack[]
+  water: { toolId: string; contentsMl: Record<string, number> }
+  equipment: { weapon: string; armor: string }
+  busy: Busy | null
+  aiGoal: string
+  aiAction: string | null
+  aiTargetUid: string | null
+  aiTargetPos: Vec3 | null
+  inParty: boolean
+  traumatized: boolean
+  attackCd: number
+  moveMul: number
+  detectionMul: number
+}
+
+export interface Entity {
+  uid: string
+  defId: string
+  source: 'object' | 'building' | 'chara'
+  category: string
+  name: string
+  pos: Vec3
+  yaw: number
+  gx: number | null
+  gz: number | null
+  edge: DirName | null
+  charges: number
+  maxCharges: number
+  regrowMin: number
+  hp: number
+  maxHp: number
+  alive: boolean
+  harvested: boolean
+  home: Vec3
+  wanderDir: number
+  wanderMin: number
+  fleeMin: number
+  fuelMin: number
+  lit: boolean
+  occupiedBy: string | null
+}
+
+export interface Cell {
+  open: Record<DirName, boolean>
+  checked: boolean
+  stairs: boolean
+  start: boolean
+}
+
+export interface DungeonState {
+  floorId: string
+  floor: number
+  tier: number
+  jitter: number
+  landscapeId: string
+  landscapeName: string
+  eligible: {
+    id: string
+    name: string
+    tierMin: number
+    hp: number
+    attack: number
+    defense: number
+    hitBonus: number
+    image: string
+    attackMul: number
+    skillName: string | null
+    magicPower: number
+    magicName: string | null
+  }[]
+  locked: { id: string; name: string; tierMin: number }[]
+  seed: number
+  width: number
+  height: number
+  cells: Cell[][]
+  x: number
+  y: number
+  dir: number
+  prevX: number
+  prevY: number
+  phase: 'explore' | 'combat'
+}
+
+export interface CombatState {
+  enemyId: string
+  enemyName: string
+  enemyHp: number
+  enemyMax: number
+  enemyAttack: number
+  enemyDefense: number
+  enemyHitBonus: number
+  enemyImage: string
+  attackMul: number
+  skillName: string | null
+  magicPower: number
+  magicName: string | null
+  round: number
+  defending: boolean
+}
+
+export interface LogEntry {
+  timeMin: number
+  kind: string
+  msg: string
+}
+
+export interface GameState {
+  epoch: number
+  mode: 'field' | 'dungeon'
+  timeMin: number
+  timeScale: number
+  paused: boolean
+  seed: number
+  actors: Actor[]
+  entities: Entity[]
+  stash: Stack[]
+  dungeon: DungeonState | null
+  combat: CombatState | null
+  flags: { playerAbducted: boolean }
+  log: LogEntry[]
+  buildMode: boolean
+  buildEdge: DirName
+  selectedBuilding: string
+  forceAmbush: boolean
+  uidSerial: number
+}
+
+export interface Action {
+  id: string
+  label: string
+  enabled: boolean
+  primary?: boolean
+}

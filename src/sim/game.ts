@@ -1,0 +1,1622 @@
+import { pBool, pNum, pObj, pStr, stacks, stacksOf, strList } from '../data/params'
+import type { Content, Rec } from '../data/types'
+import { decide } from './ai'
+import { strike } from './combat'
+import { DIR_JA, DIRS, DX, DY, generateMaze, OPP } from './dungeon'
+import { pickFrom, rollFloor } from './monsters'
+import { addItems, bestFood, countOf, removeItems, stackMaxOf, waterTotal } from './items'
+import {
+  ambientTemp,
+  applyCare,
+  applyOverflow,
+  applyUse,
+  changeNeed,
+  collapseReason,
+  driftActor,
+  findCare,
+  minutesUntil,
+  needRecords,
+  perceivedTemp,
+  syncDebuffs,
+  temperatureRec,
+  tuningRec,
+} from './needs'
+import { Rng } from './rng'
+import type { Action, Actor, Busy, DirName, Entity, GameState, Vec3 } from './types'
+
+function dist(a: Vec3, b: Vec3): number {
+  return Math.hypot(a.x - b.x, a.z - b.z)
+}
+
+function clamp(n: number, a: number, b: number): number {
+  return Math.max(a, Math.min(b, n))
+}
+
+function vecOf(value: unknown, fallback: Vec3): Vec3 {
+  if (!Array.isArray(value) || value.length < 3) return { ...fallback }
+  return { x: Number(value[0]), y: Number(value[1]), z: Number(value[2]) }
+}
+
+export class Game {
+  content: Content
+  state: GameState
+  rng: Rng
+  private collapseLock = false
+
+  constructor(content: Content, opts?: { seed?: number }) {
+    this.content = content
+    const seed = opts?.seed ?? 1
+    this.rng = new Rng(seed)
+    this.state = this.makeState(seed)
+    this.log('system', 'コア起動')
+    for (const rec of content.livestock) {
+      const enabled = pBool(rec, 'enabled')
+      this.log('system', `${rec.name}: enabled=${enabled}（${enabled ? 'フラグのみ。シミュレーション未接続' : 'プレースホルダ'}）${pStr(rec, 'note')}`)
+    }
+    const farm = this.state.entities.find((e) => e.category === 'farm_placeholder')
+    if (farm) this.log('system', `${farm.name}は表示のみ（農業未シミュレーション）`)
+    for (const c of this.companions) decide(this, c)
+  }
+
+  get player(): Actor {
+    const actor = this.state.actors.find((a) => a.category === 'avatar')
+    if (!actor) throw new Error('avatar がいない')
+    return actor
+  }
+
+  get companions(): Actor[] {
+    return this.state.actors.filter((a) => a.category === 'companion')
+  }
+
+  get companion(): Actor {
+    const actor = this.companions[0]
+    if (!actor) throw new Error('companion がいない')
+    return actor
+  }
+
+  interactRange(): number {
+    return pNum(tuningRec(this.content, 'field'), 'interactRange')
+  }
+
+  waterRange(): number {
+    return pNum(tuningRec(this.content, 'field'), 'waterRange')
+  }
+
+  arriveDistance(): number {
+    return pNum(tuningRec(this.content, 'field'), 'arriveDistance')
+  }
+
+  log(kind: string, msg: string) {
+    this.state.log.push({ timeMin: this.state.timeMin, kind, msg })
+    if (this.state.log.length > 400) this.state.log.splice(0, this.state.log.length - 400)
+    console.log(`[GAME] ${this.clock().label} ${kind}: ${msg}`)
+  }
+
+  clock() {
+    const t = this.state.timeMin
+    const day = Math.floor(t / 1440) + 1
+    const tod = ((t % 1440) + 1440) % 1440
+    const hour = Math.floor(tod / 60)
+    const minute = Math.floor(tod % 60)
+    const label = `${day}日目 ${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`
+    return { day, hour, minute, timeMin: t, ambient: ambientTemp(this), label }
+  }
+
+  clockLabel(timeMin: number): string {
+    const day = Math.floor(timeMin / 1440) + 1
+    const tod = ((timeMin % 1440) + 1440) % 1440
+    const hour = Math.floor(tod / 60)
+    const minute = Math.floor(tod % 60)
+    return `${day}日目 ${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`
+  }
+
+  update(dt: number) {
+    const real = Math.min(1, Math.max(0, dt))
+    const step = Math.min(0.1, real)
+    for (const actor of this.state.actors) actor.attackCd = Math.max(0, actor.attackCd - real)
+    if (this.state.paused || this.state.timeScale <= 0) return
+    const rate = pNum(tuningRec(this.content, 'time'), 'gameMinutesPerRealSecondAt1x')
+    this.advance(step * rate * this.state.timeScale)
+  }
+
+  advance(mins: number) {
+    let left = Math.min(Math.max(0, mins), 3000)
+    while (left > 1e-6) {
+      const step = Math.min(1, left)
+      this.step(step)
+      left -= step
+    }
+  }
+
+  private step(dmins: number) {
+    for (const actor of this.state.actors) {
+      if (actor.busy) actor.busy.remainingMin -= dmins
+    }
+    for (const actor of this.state.actors) {
+      driftActor(this, actor, dmins)
+      this.checkCollapse(actor, 'drift')
+    }
+    this.tickEntities(dmins)
+    this.tickNpcMove(dmins)
+    const prev = Math.floor(this.state.timeMin)
+    this.state.timeMin += dmins
+    for (const actor of this.state.actors) {
+      if (actor.busy && actor.busy.remainingMin <= 0) this.finishBusy(actor)
+    }
+    if (Math.floor(this.state.timeMin) !== prev) {
+      for (const actor of this.companions) decide(this, actor)
+    }
+  }
+
+  moveAvatar(dx: number, dz: number, dt: number) {
+    if (this.state.mode !== 'field') return
+    const len = Math.hypot(dx, dz)
+    if (len < 0.01 || dt <= 0) return
+    const actor = this.player
+    if (actor.busy) this.cancelBusy(actor)
+    const chara = this.content.charas.get(actor.charaId)
+    if (!chara) return
+    let speed = pNum(chara, 'speed') * actor.moveMul
+    if (this.state.flags.playerAbducted) speed *= pNum(tuningRec(this.content, 'penalty'), 'abductedMoveMul')
+    const limit = pNum(tuningRec(this.content, 'field'), 'worldClamp')
+    actor.pos.x = clamp(actor.pos.x + (dx / len) * speed * dt, -limit, limit)
+    actor.pos.z = clamp(actor.pos.z + (dz / len) * speed * dt, -limit, limit)
+    actor.yaw = Math.atan2(dx, dz)
+  }
+
+  perform(id: string) {
+    this.performAs(this.player, id)
+  }
+
+  performPrimary() {
+    const action = this.getActions().find((a) => a.primary)
+    if (action) this.perform(action.id)
+  }
+
+  attackNearest() {
+    const weapon = this.content.weapons.get(this.player.equipment.weapon)
+    if (!weapon) return
+    const range = pNum(weapon, 'range')
+    let best: Entity | null = null
+    let bd = range
+    for (const ent of this.state.entities) {
+      if (!ent.alive || ent.source !== 'chara') continue
+      const def = this.content.charas.get(ent.defId)
+      if (!def || def.params.huntable !== true) continue
+      const d = dist(this.player.pos, ent.pos)
+      if (d <= bd) {
+        bd = d
+        best = ent
+      }
+    }
+    if (best) this.perform(`attack:${best.uid}`)
+    else this.log('combat', '攻撃が届かない')
+  }
+
+  eatBest() {
+    const food = bestFood(this.content, this.player.inventory)
+    if (food) this.perform(`eat:${food.id}`)
+    else this.log('action', '食べ物がない')
+  }
+
+  performAs(actor: Actor, id: string) {
+    if (id !== 'toggle_build' && actor.busy) {
+      this.log('action', `${actor.name}は${actor.busy.label}の最中だ`)
+      return
+    }
+    const parts = id.split(':')
+    const head = parts[0] ?? ''
+    if (head.startsWith('dungeon') || head.startsWith('combat')) {
+      this.dungeonCommand(id, parts)
+      return
+    }
+    const fieldOnly = ['gather', 'harvest', 'attack', 'collect', 'fuel', 'craft', 'build', 'enter_cave', 'stash_put', 'stash_take']
+    if (this.state.mode === 'dungeon' && fieldOnly.includes(head)) {
+      this.log('action', 'ダンジョンではできない')
+      return
+    }
+    if (head === 'gather') this.beginGather(actor, parts[1] ?? '')
+    else if (head === 'harvest') this.harvest(actor, parts[1] ?? '')
+    else if (head === 'attack') this.attackAnimal(actor, parts[1] ?? '')
+    else if (head === 'collect') this.collect(actor, parts[1] ?? '')
+    else if (head === 'fuel') this.fuel(actor, parts[1] ?? '')
+    else if (head === 'craft') this.beginCraft(actor, parts[1] ?? '', parts[2] ?? '')
+    else if (head === 'eat') this.eat(actor, parts[1] ?? '')
+    else if (head === 'drink') this.drink(actor)
+    else if (head === 'care') this.beginCare(actor, parts[1] ?? '', parts[2] ?? '', parts[3])
+    else if (head === 'enter_cave') this.enterCave(actor)
+    else if (head === 'stash_put') this.stashMove(actor, parts[1] ?? '', 'put')
+    else if (head === 'stash_take') this.stashMove(actor, parts[1] ?? '', 'take')
+    else if (head === 'build') {
+      const aim = this.aimCell()
+      const edge = (parts[2] as DirName) || this.state.buildEdge
+      this.placeAt(parts[1] ?? '', aim.gx, aim.gz, edge)
+    } else if (head === 'toggle_build') this.toggleBuild()
+    else this.log('system', `未知の操作 ${id}`)
+  }
+
+  getActions(): Action[] {
+    if (this.state.mode === 'dungeon') return this.dungeonActions()
+    const actor = this.player
+    const actions: Action[] = []
+    let primaryId = ''
+    let primaryD = Infinity
+    const consider = (id: string, label: string, d: number) => {
+      actions.push({ id, label, enabled: true })
+      if (d < primaryD) {
+        primaryD = d
+        primaryId = id
+      }
+    }
+    for (const ent of this.state.entities) {
+      const d = dist(actor.pos, ent.pos)
+      if (ent.source === 'object' && ent.category === 'resource' && d <= this.interactRange() && ent.charges > 0) {
+        consider(`gather:${ent.uid}`, `${ent.name}を採る`, d)
+      }
+      if (ent.source === 'chara' && !ent.alive && !ent.harvested && d <= this.interactRange()) {
+        consider(`harvest:${ent.uid}`, `${ent.name}を解体`, d)
+      }
+      if (ent.source === 'chara' && ent.alive && d <= this.interactRange()) {
+        const def = this.content.charas.get(ent.defId)
+        if (def?.params.huntable === true) consider(`attack:${ent.uid}`, `${ent.name}を攻撃`, d)
+      }
+      if (ent.category === 'water' && d <= this.waterRange()) {
+        actions.push({ id: `collect:${ent.uid}`, label: '水を汲む', enabled: true })
+        actions.push({ id: 'care:wash:quick', label: this.careName('wash', 'quick'), enabled: true })
+        actions.push({ id: 'care:wash:full', label: this.careName('wash', 'full'), enabled: true })
+      }
+      if (ent.category === 'cave' && d <= this.interactRange()) consider(`enter_cave`, `${ent.name}に入る`, d)
+      if (ent.category === 'stash' && d <= this.interactRange()) {
+        for (const stack of actor.inventory) {
+          if (stack.id === actor.water.toolId) continue
+          actions.push({ id: `stash_put:${stack.id}`, label: `${this.itemName(stack.id)}を預ける`, enabled: true })
+        }
+        for (const stack of this.state.stash) {
+          actions.push({ id: `stash_take:${stack.id}`, label: `${this.itemName(stack.id)}を取る`, enabled: true })
+        }
+      }
+      if (ent.source === 'building' && d <= this.interactRange()) {
+        const fns = this.functionsOf(ent)
+        if (fns.includes('heat')) actions.push({ id: `fuel:${ent.uid}`, label: `${ent.name}に薪`, enabled: true })
+        for (const recipe of this.content.recipes.values()) {
+          if (fns.includes(String(recipe.params.stationFunction))) {
+            actions.push({ id: `craft:${recipe.id}:${ent.uid}`, label: recipe.name, enabled: true })
+          }
+        }
+        if (fns.includes('sleep')) actions.push({ id: `care:sleep:bed:${ent.uid}`, label: `${ent.name}で寝る`, enabled: true })
+        if (fns.includes('relief_bladder')) actions.push({ id: `care:relief:bladder:${ent.uid}`, label: this.careName('relief', 'bladder'), enabled: true })
+        if (fns.includes('relief_bowels')) actions.push({ id: `care:relief:bowels:${ent.uid}`, label: this.careName('relief', 'bowels'), enabled: true })
+      }
+    }
+    for (const stack of actor.inventory) {
+      const rec = this.content.consumables.get(stack.id)
+      if (rec?.category === 'food') actions.push({ id: `eat:${stack.id}`, label: `${rec.name}を食べる`, enabled: true })
+    }
+    if (this.canDrink(actor)) actions.push({ id: 'drink', label: '清水を飲む', enabled: true })
+    actions.push({ id: 'care:relief:open', label: this.careName('relief', 'open'), enabled: true })
+    actions.push({ id: 'care:sleep:nap', label: this.careName('sleep', 'nap'), enabled: true })
+    actions.push({ id: 'toggle_build', label: this.state.buildMode ? '建築やめる' : '建築', enabled: true })
+    if (this.state.buildMode) {
+      for (const b of this.content.buildings.values()) {
+        const edge = b.params.occupies === 'edge' ? this.state.buildEdge : 'n'
+        actions.push({ id: `build:${b.id}:${edge}`, label: `${b.name}を設置`, enabled: true, primary: false })
+      }
+    }
+    for (const action of actions) if (action.id === primaryId) action.primary = true
+    return actions
+  }
+
+  aimCell(): { gx: number; gz: number } {
+    const g = this.content.worldMeta.grid
+    const x = this.player.pos.x + Math.sin(this.player.yaw) * g
+    const z = this.player.pos.z + Math.cos(this.player.yaw) * g
+    return { gx: Math.round(x / g), gz: Math.round(z / g) }
+  }
+
+  toggleBuild() {
+    this.state.buildMode = !this.state.buildMode
+    this.log('action', this.state.buildMode ? '建築モード' : '建築モード終了')
+  }
+
+  setBuildEdge(edge: DirName) {
+    this.state.buildEdge = edge
+  }
+
+  setSelectedBuilding(id: string) {
+    this.state.selectedBuilding = id
+  }
+
+  placeAt(defId: string, gx: number, gz: number, edge: DirName = 'n'): boolean {
+    const def = this.content.buildings.get(defId)
+    if (!def) return false
+    const occupies = pStr(def, 'occupies')
+    for (const ent of this.state.entities) {
+      if (ent.source !== 'building' || ent.gx !== gx || ent.gz !== gz) continue
+      const other = this.content.buildings.get(ent.defId)
+      if (!other) continue
+      const o = pStr(other, 'occupies')
+      if (occupies === 'floor' && o === 'floor') return this.fail('そこには床がある')
+      if (occupies === 'cell' && o === 'cell') return this.fail('そのマスはふさがっている')
+      if (occupies === 'edge' && o === 'edge' && ent.edge === edge) return this.fail('その辺には壁がある')
+    }
+    const pos = this.buildingPos(gx, gz, occupies === 'edge' ? edge : null)
+    const limit = pNum(tuningRec(this.content, 'field'), 'worldClamp')
+    if (Math.abs(pos.x) > limit + 1 || Math.abs(pos.z) > limit + 1) return this.fail('マップの外には置けない')
+    const costs = stacks(def, 'cost')
+    for (const cost of costs) {
+      if (countOf(this.player.inventory, cost.id) < cost.n) return this.fail(`${def.name}の材料が足りない`)
+    }
+    for (const cost of costs) removeItems(this.player.inventory, cost.id, cost.n)
+    const ent = this.makeEntity({
+      uid: `b${this.state.uidSerial++}`,
+      defId: def.id,
+      source: 'building',
+      category: def.category,
+      name: def.name,
+      pos,
+      yaw: 0,
+      gx,
+      gz,
+      edge: occupies === 'edge' ? edge : null,
+    })
+    this.state.entities.push(ent)
+    this.log('action', `設置 ${def.name} (${gx},${gz}${occupies === 'edge' ? ' ' + edge : ''})`)
+    return true
+  }
+
+  setNeed(id: string, needId: string, value: number) {
+    const actor = this.actorById(id)
+    const rec = this.content.needs.get(needId)
+    if (!actor || !rec || rec.category !== 'need') return
+    const v = clamp(value, pNum(rec, 'min'), pNum(rec, 'max'))
+    actor.needs[needId] = v
+    this.log('debug', `${actor.name}の${rec.name}を${v.toFixed(0)}にした`)
+    if (v >= pNum(rec, 'max') - 1e-6 && rec.params.overflow) applyOverflow(this, actor, rec)
+    syncDebuffs(this, actor, 0)
+    this.checkCollapse(actor, 'debug')
+  }
+
+  setBodyTemp(id: string, value: number) {
+    const actor = this.actorById(id)
+    if (!actor) return
+    actor.bodyTemp = value
+    this.log('debug', `${actor.name}の体温を${value.toFixed(1)}にした`)
+    syncDebuffs(this, actor, 0)
+    this.checkCollapse(actor, 'debug')
+  }
+
+  setHour(hour: number) {
+    const day = Math.floor(this.state.timeMin / 1440)
+    this.state.timeMin = day * 1440 + clamp(hour, 0, 23.99) * 60
+    this.log('debug', `時刻を${Math.floor(hour)}時にした`)
+  }
+
+  setTimeScale(scale: number) {
+    this.state.timeScale = clamp(scale, 0, 120)
+  }
+
+  setPaused(paused: boolean) {
+    this.state.paused = paused
+  }
+
+  forceAmbush() {
+    this.state.forceAmbush = true
+    this.log('debug', '次のダンジョン休憩は強制奇襲')
+  }
+
+  forceDefeat() {
+    this.log('debug', '強制敗北')
+    this.player.hp = 0
+    this.checkCollapse(this.player, 'debug')
+  }
+
+  reset(seed?: number) {
+    const next = seed ?? this.state.seed
+    const epoch = this.state.epoch + 1
+    this.rng = new Rng(next)
+    this.state = this.makeState(next)
+    this.state.epoch = epoch
+    this.log('system', '状態をリセットした')
+    for (const c of this.companions) decide(this, c)
+  }
+
+  reviveDeer() {
+    const ent = this.state.entities.find((e) => e.source === 'chara' && e.category === 'animal')
+    if (!ent) return
+    ent.alive = true
+    ent.harvested = false
+    ent.hp = ent.maxHp
+    ent.pos = { ...ent.home }
+    ent.fleeMin = 0
+    this.log('debug', `${ent.name}を復活させた`)
+  }
+
+  give(actorId: string, itemId: string, n: number) {
+    const actor = this.actorById(actorId)
+    if (!actor) return
+    const added = addItems(actor.inventory, itemId, n, stackMaxOf(this.content, itemId))
+    this.log('debug', `${actor.name}に${this.itemName(itemId)}x${added}`)
+  }
+
+  teleport(id: string, x: number, z: number, yaw?: number) {
+    const actor = this.actorById(id)
+    if (actor) {
+      actor.pos.x = x
+      actor.pos.z = z
+      if (yaw != null) actor.yaw = yaw
+      return
+    }
+    const ent = this.findEntity(id)
+    if (!ent) return
+    ent.pos.x = x
+    ent.pos.z = z
+  }
+
+  queueRolls(values: number[]) {
+    this.rng.queue.push(...values)
+  }
+
+  clearRolls() {
+    this.rng.queue.length = 0
+  }
+
+  count(actorId: string, itemId: string): number {
+    if (actorId === 'stash') return countOf(this.state.stash, itemId)
+    const actor = this.actorById(actorId)
+    return actor ? countOf(actor.inventory, itemId) : 0
+  }
+
+  debugGotoStairs() {
+    const d = this.state.dungeon
+    if (!d) return
+    for (let y = 0; y < d.height; y++) {
+      for (let x = 0; x < d.width; x++) {
+        if (!d.cells[y][x].stairs) continue
+        d.x = x
+        d.y = y
+        d.phase = 'explore'
+        this.state.combat = null
+        this.log('debug', `階段へ移動 (${x},${y})`)
+        return
+      }
+    }
+  }
+
+  debugForceCombat() {
+    if (!this.state.dungeon) return
+    this.startCombat()
+  }
+
+  debugSetFloor(floor: number) {
+    if (this.state.mode !== 'dungeon') return
+    this.openFloor(Math.max(1, Math.floor(floor)), 'down')
+  }
+
+  canDrink(actor: Actor): boolean {
+    for (const [id, ml] of Object.entries(actor.water.contentsMl)) {
+      const liq = this.content.consumables.get(id)
+      if (!liq || liq.params.drinkable !== true) continue
+      if (ml + 1e-9 >= pNum(liq, 'sipMl')) return true
+    }
+    return false
+  }
+
+  buildingsWith(fn: string): Entity[] {
+    return this.state.entities.filter((e) => e.source === 'building' && this.functionsOf(e).includes(fn))
+  }
+
+  objectsByCategory(cat: string): Entity[] {
+    return this.state.entities.filter((e) => e.source === 'object' && e.category === cat)
+  }
+
+  findEntity(id: string): Entity | undefined {
+    return this.state.entities.find((e) => e.uid === id || e.defId === id)
+  }
+
+  actorById(id: string): Actor | undefined {
+    return this.state.actors.find((a) => a.id === id || a.charaId === id)
+  }
+
+  itemName(id: string): string {
+    return this.content.consumables.get(id)?.name ?? this.content.tools.get(id)?.name ?? this.content.weapons.get(id)?.name ?? id
+  }
+
+  snapshot() {
+    const clock = this.clock()
+    const packActor = (actor: Actor) => {
+      const weapon = this.content.weapons.get(actor.equipment.weapon)
+      const armor = this.content.armor.get(actor.equipment.armor)
+      return {
+        id: actor.id,
+        name: actor.name,
+        category: actor.category,
+        hp: round(actor.hp),
+        maxHp: actor.maxHp,
+        pos: { ...actor.pos },
+        needs: mapNum(actor.needs),
+        bodyTemp: round(actor.bodyTemp),
+        perceivedTemp: round(perceivedTemp(this, actor)),
+        debuffs: actor.debuffs.map((d) => ({ id: d.id, name: d.name, remainingMin: d.remainingMin })),
+        inventory: actor.inventory.map((s) => ({ ...s })),
+        water: { toolId: actor.water.toolId, contentsMl: { ...actor.water.contentsMl } },
+        equipment: {
+          weapon: actor.equipment.weapon,
+          armor: actor.equipment.armor,
+          weaponName: weapon?.name ?? '',
+          armorName: armor?.name ?? '',
+          attack: weapon ? pNum(weapon, 'attack') : 0,
+          defense: armor ? pNum(armor, 'defense') : 0,
+        },
+        aiGoal: actor.aiGoal,
+        busy: actor.busy?.label ?? null,
+        inParty: actor.inParty,
+        traumatized: actor.traumatized,
+        moveMul: round(actor.moveMul),
+        detectionMul: round(actor.detectionMul),
+      }
+    }
+    const d = this.state.dungeon
+    return {
+      clock,
+      mode: this.state.mode,
+      paused: this.state.paused,
+      timeScale: this.state.timeScale,
+      seed: this.state.seed,
+      epoch: this.state.epoch,
+      flags: {
+        playerAbducted: this.state.flags.playerAbducted,
+        traumatized: this.companions.filter((c) => c.traumatized).map((c) => c.id),
+      },
+      actors: this.state.actors.map(packActor),
+      entities: this.state.entities.map((e) => ({
+        uid: e.uid,
+        defId: e.defId,
+        name: e.name,
+        category: e.category,
+        source: e.source,
+        pos: { ...e.pos },
+        hp: e.hp,
+        alive: e.alive,
+        charges: e.charges,
+        maxCharges: e.maxCharges,
+        regrowMin: round(e.regrowMin),
+        lit: e.lit,
+        fuelMin: round(e.fuelMin),
+        gx: e.gx,
+        gz: e.gz,
+        edge: e.edge,
+        harvested: e.harvested,
+        occupiedBy: e.occupiedBy,
+      })),
+      stash: this.state.stash.map((s) => ({ ...s })),
+      dungeon: d
+        ? {
+            floorId: d.floorId,
+            floor: d.floor,
+            tier: d.tier,
+            jitter: d.jitter,
+            landscapeId: d.landscapeId,
+            landscapeName: d.landscapeName,
+            eligible: d.eligible,
+            locked: d.locked,
+            seed: d.seed,
+            x: d.x,
+            y: d.y,
+            dir: DIR_JA[d.dir],
+            phase: d.phase,
+            map: dungeonMap(d),
+          }
+        : null,
+      combat: this.state.combat ? { ...this.state.combat } : null,
+      build: {
+        buildMode: this.state.buildMode,
+        buildEdge: this.state.buildEdge,
+        selectedBuilding: this.state.selectedBuilding,
+        aim: this.state.mode === 'field' ? this.aimCell() : null,
+      },
+      livestock: this.content.livestock.map((r) => ({ id: r.id, enabled: r.params.enabled, note: r.params.note })),
+      dataFiles: this.content.files.map((f) => ({ ...f })),
+      catalog: catalog(this.content),
+      log: this.state.log.map((l) => ({ ...l })),
+    }
+  }
+
+  private makeState(seed: number): GameState {
+    const time = tuningRec(this.content, 'time')
+    const actors: Actor[] = []
+    const entities: Entity[] = []
+    const stash: { id: string; n: number }[] = []
+    for (const place of this.content.places) {
+      const pos = vecOf(place.params.pos, { x: 0, y: 0, z: 0 })
+      const yaw = typeof place.params.yaw === 'number' ? place.params.yaw : 0
+      const ref = String(place.params.ref ?? '')
+      if (place.category === 'place_chara') {
+        const chara = this.content.charas.get(ref)
+        if (!chara) continue
+        if (chara.category === 'avatar' || chara.category === 'companion') actors.push(this.makeActor(chara, pos, yaw))
+        else if (chara.category === 'animal') {
+          entities.push(this.makeEntity({
+            uid: place.id,
+            defId: chara.id,
+            source: 'chara',
+            category: chara.category,
+            name: chara.name,
+            pos,
+            yaw,
+            hp: pNum(chara, 'hp'),
+            maxHp: pNum(chara, 'hp'),
+            alive: true,
+            home: { ...pos },
+            wanderMin: pNum(chara, 'wanderMin'),
+          }))
+        }
+      } else {
+        const obj = this.content.objects.get(ref)
+        if (!obj) continue
+        const charges = obj.category === 'resource' ? pNum(obj, 'charges') : 0
+        entities.push(this.makeEntity({
+          uid: place.id,
+          defId: obj.id,
+          source: 'object',
+          category: obj.category,
+          name: obj.name,
+          pos,
+          yaw,
+          charges,
+          maxCharges: charges,
+        }))
+        if (obj.category === 'stash') {
+          for (const s of stacksOf(obj.params.startingItems)) {
+            addItems(stash, s.id, s.n, stackMaxOf(this.content, s.id))
+          }
+        }
+      }
+    }
+    const firstBuild = this.content.buildings.keys().next().value ?? 'floor'
+    return {
+      epoch: 1,
+      mode: 'field',
+      timeMin: (pNum(time, 'startDay') - 1) * 1440 + pNum(time, 'startHour') * 60,
+      timeScale: pNum(time, 'defaultTimeScale'),
+      paused: false,
+      seed,
+      actors,
+      entities,
+      stash,
+      dungeon: null,
+      combat: null,
+      flags: { playerAbducted: false },
+      log: [],
+      buildMode: false,
+      buildEdge: 'n',
+      selectedBuilding: firstBuild,
+      forceAmbush: false,
+      uidSerial: 1,
+    }
+  }
+
+  private makeActor(chara: Rec, pos: Vec3, yaw: number): Actor {
+    const needs: Record<string, number> = {}
+    for (const rec of needRecords(this.content)) needs[rec.id] = pNum(rec, 'initial')
+    const over = chara.params.needs
+    if (over && typeof over === 'object') {
+      for (const [k, v] of Object.entries(over as Record<string, unknown>)) {
+        if (typeof v === 'number' && k in needs) needs[k] = v
+      }
+    }
+    const water = chara.params.water as { tool?: string; contentsMl?: Record<string, number> } | undefined
+    const eq = chara.params.equipment as { weapon?: string; armor?: string } | undefined
+    const temp0 = typeof chara.params.bodyTemp === 'number' ? chara.params.bodyTemp : pNum(temperatureRec(this.content), 'initial')
+    return {
+      id: chara.id,
+      charaId: chara.id,
+      name: chara.name,
+      category: chara.category,
+      home: { ...pos },
+      pos: { ...pos },
+      yaw,
+      hp: pNum(chara, 'hp'),
+      maxHp: pNum(chara, 'hp'),
+      needs,
+      bodyTemp: temp0,
+      debuffs: [],
+      inventory: stacksOf(chara.params.inventory).map((s) => ({ ...s })),
+      water: { toolId: water?.tool ?? '', contentsMl: { ...(water?.contentsMl ?? {}) } },
+      equipment: { weapon: eq?.weapon ?? '', armor: eq?.armor ?? '' },
+      busy: null,
+      aiGoal: '',
+      aiAction: null,
+      aiTargetUid: null,
+      aiTargetPos: null,
+      inParty: false,
+      traumatized: false,
+      attackCd: 0,
+      moveMul: 1,
+      detectionMul: 1,
+    }
+  }
+
+  private makeEntity(partial: Partial<Entity> & Pick<Entity, 'uid' | 'defId' | 'source' | 'category' | 'name' | 'pos'>): Entity {
+    return {
+      yaw: 0,
+      gx: null,
+      gz: null,
+      edge: null,
+      charges: 0,
+      maxCharges: 0,
+      regrowMin: 0,
+      hp: 0,
+      maxHp: 0,
+      alive: true,
+      harvested: false,
+      home: { ...partial.pos },
+      wanderDir: 0,
+      wanderMin: 1,
+      fleeMin: 0,
+      fuelMin: 0,
+      lit: false,
+      occupiedBy: null,
+      ...partial,
+    }
+  }
+
+  private tickEntities(dmins: number) {
+    const limit = pNum(tuningRec(this.content, 'field'), 'worldClamp')
+    for (const ent of this.state.entities) {
+      if (ent.source === 'chara' && ent.category === 'animal' && ent.alive) this.tickAnimal(ent, dmins, limit)
+      if (ent.source === 'object' && ent.category === 'resource' && ent.charges <= 0 && ent.regrowMin > 0) {
+        ent.regrowMin -= dmins
+        if (ent.regrowMin <= 0) {
+          ent.charges = ent.maxCharges
+          ent.regrowMin = 0
+          this.log('action', `${ent.name}が回復した`)
+        }
+      }
+      if (ent.lit) {
+        ent.fuelMin -= dmins
+        if (ent.fuelMin <= 0) {
+          ent.fuelMin = 0
+          ent.lit = false
+          this.log('action', `${ent.name}の火が消えた`)
+        }
+      }
+    }
+  }
+
+  private tickAnimal(ent: Entity, dmins: number, limit: number) {
+    const def = this.content.charas.get(ent.defId)
+    if (!def) return
+    if (ent.fleeMin > 0) {
+      ent.fleeMin -= dmins
+      const dx = ent.pos.x - this.player.pos.x
+      const dz = ent.pos.z - this.player.pos.z
+      const len = Math.hypot(dx, dz) || 1
+      const step = pNum(def, 'fleeSpeed') * dmins
+      ent.pos.x += (dx / len) * step
+      ent.pos.z += (dz / len) * step
+    } else {
+      ent.wanderMin -= dmins
+      if (ent.wanderMin <= 0) {
+        ent.wanderDir = this.rng.next() * Math.PI * 2
+        const span = Math.max(0, pNum(def, 'wanderMax') - pNum(def, 'wanderMin'))
+        ent.wanderMin = pNum(def, 'wanderMin') + this.rng.next() * span
+      }
+      ent.pos.x += Math.sin(ent.wanderDir) * pNum(def, 'speed') * dmins
+      ent.pos.z += Math.cos(ent.wanderDir) * pNum(def, 'speed') * dmins
+      const d = dist(ent.pos, ent.home)
+      const rad = pNum(def, 'wanderRadius')
+      if (d > rad) {
+        ent.pos.x = ent.home.x + ((ent.pos.x - ent.home.x) / d) * rad
+        ent.pos.z = ent.home.z + ((ent.pos.z - ent.home.z) / d) * rad
+      }
+    }
+    ent.pos.x = clamp(ent.pos.x, -limit, limit)
+    ent.pos.z = clamp(ent.pos.z, -limit, limit)
+  }
+
+  private tickNpcMove(dmins: number) {
+    for (const actor of this.companions) {
+      if (actor.busy) continue
+      if (this.state.mode === 'dungeon' && actor.inParty) continue
+      const target = this.aiPoint(actor)
+      if (!target) continue
+      const d = dist(actor.pos, target)
+      let stop = this.arriveDistance()
+      if (!actor.aiAction && actor.aiTargetUid === this.player.id) {
+        const ai = pObj(this.content.charas.get(actor.charaId)!, 'aiParams')
+        if (typeof ai.followDistance === 'number') stop = ai.followDistance
+      }
+      if (d > stop) {
+        const speed = pNum(this.content.charas.get(actor.charaId)!, 'speed')
+        const step = Math.min(d - stop, speed * dmins)
+        actor.pos.x += ((target.x - actor.pos.x) / d) * step
+        actor.pos.z += ((target.z - actor.pos.z) / d) * step
+        actor.yaw = Math.atan2(target.x - actor.pos.x, target.z - actor.pos.z)
+        const limit = pNum(tuningRec(this.content, 'field'), 'worldClamp')
+        actor.pos.x = clamp(actor.pos.x, -limit, limit)
+        actor.pos.z = clamp(actor.pos.z, -limit, limit)
+      } else if (actor.aiAction) {
+        const action = actor.aiAction
+        actor.aiAction = null
+        this.performAs(actor, action)
+      }
+    }
+  }
+
+  private aiPoint(actor: Actor): Vec3 | null {
+    if (actor.aiTargetPos) return actor.aiTargetPos
+    if (!actor.aiTargetUid) return null
+    if (actor.aiTargetUid === this.player.id) return this.player.pos
+    return this.findEntity(actor.aiTargetUid)?.pos ?? null
+  }
+
+  checkCollapse(actor: Actor, via: string) {
+    if (this.collapseLock) return
+    const reason = collapseReason(this, actor)
+    if (!reason) return
+    if (actor.category === 'avatar') this.abduct(`${via}:${reason}`)
+    else this.trauma(actor, `${via}:${reason}`)
+  }
+
+  private abduct(reason: string) {
+    if (this.collapseLock) return
+    if (this.state.flags.playerAbducted && this.player.hp > 0) return
+    this.collapseLock = true
+    const party = this.companions.filter((c) => c.inParty)
+    this.state.flags.playerAbducted = true
+    for (const c of party) this.trauma(c, '同行中の敗北')
+    this.player.busy = null
+    this.leaveDungeon(false)
+    this.restoreVitals(this.player)
+    this.player.pos = { ...this.player.home }
+    this.player.yaw = 0
+    this.log('transition', `敗北（${reason}）: ${this.player.name}は連れ去られた`)
+    this.collapseLock = false
+  }
+
+  private trauma(actor: Actor, reason: string) {
+    if (actor.traumatized && actor.hp > 0) {
+      actor.inParty = false
+      return
+    }
+    actor.traumatized = true
+    actor.inParty = false
+    actor.busy = null
+    actor.aiAction = null
+    this.restoreVitals(actor)
+    actor.pos = { ...actor.home }
+    this.log('transition', `${actor.name}はトラウマを負い、拠点に留まる（${reason}）`)
+  }
+
+  private stabilize(actor: Actor) {
+    const pen = tuningRec(this.content, 'penalty')
+    const floor = pNum(pen, 'reviveNeedFloor')
+    if ((actor.needs.hunger ?? 0) < floor) actor.needs.hunger = floor
+    if ((actor.needs.thirst ?? 0) < floor) actor.needs.thirst = floor
+    const urge = pNum(pen, 'reviveUrgeMax')
+    if ((actor.needs.bladder ?? 0) > urge) actor.needs.bladder = urge
+    if ((actor.needs.bowels ?? 0) > urge) actor.needs.bowels = urge
+    const bt = pNum(pen, 'reviveBodyTemp')
+    if (actor.bodyTemp < bt) actor.bodyTemp = bt
+    syncDebuffs(this, actor, 0)
+  }
+
+  private restoreVitals(actor: Actor) {
+    const pen = tuningRec(this.content, 'penalty')
+    actor.hp = Math.max(1, actor.maxHp * pNum(pen, 'reviveHpRatio'))
+    const floor = pNum(pen, 'reviveNeedFloor')
+    if ((actor.needs.hunger ?? 0) < floor) actor.needs.hunger = floor
+    if ((actor.needs.thirst ?? 0) < floor) actor.needs.thirst = floor
+    const fat = pNum(pen, 'reviveFatigueMax')
+    if ((actor.needs.fatigue ?? 0) > fat) actor.needs.fatigue = fat
+    const urge = pNum(pen, 'reviveUrgeMax')
+    if ((actor.needs.bladder ?? 0) > urge) actor.needs.bladder = urge
+    if ((actor.needs.bowels ?? 0) > urge) actor.needs.bowels = urge
+    const bt = pNum(pen, 'reviveBodyTemp')
+    if (actor.bodyTemp < bt) actor.bodyTemp = bt
+    syncDebuffs(this, actor, 0)
+  }
+
+  leaveDungeon(placeParty: boolean) {
+    const was = this.state.mode === 'dungeon'
+    const cave = this.state.entities.find((e) => e.category === 'cave')
+    this.state.mode = 'field'
+    this.state.combat = null
+    this.state.dungeon = null
+    if (was && cave) this.player.pos = { x: cave.pos.x + 1.6, y: 0, z: cave.pos.z }
+    for (const c of this.companions) {
+      if (placeParty && c.inParty) c.pos = { x: this.player.pos.x + 0.8, y: 0, z: this.player.pos.z + 0.4 }
+      c.inParty = false
+    }
+    if (was) this.log('transition', 'モード切替 ダンジョン → フィールド')
+  }
+
+  private beginGather(actor: Actor, uid: string) {
+    const ent = this.findEntity(uid)
+    const def = ent ? this.content.objects.get(ent.defId) : undefined
+    if (!ent || !def || def.params.interact !== 'gather') return
+    if (ent.charges <= 0) return this.fail(`${ent.name}はまだ回復していない`)
+    if (!this.near(actor, ent.pos)) return this.fail(`${ent.name}から遠い`)
+    this.startBusy(actor, pNum(def, 'gatherMinutes'), def.name, 'gather', { uid: ent.uid })
+  }
+
+  private finishGather(actor: Actor, uid: string) {
+    const ent = this.findEntity(uid)
+    const def = ent ? this.content.objects.get(ent.defId) : undefined
+    if (!ent || !def || ent.charges <= 0) return this.fail('もう採れない')
+    for (const y of stacks(def, 'yield')) {
+      const added = addItems(actor.inventory, y.id, y.n, stackMaxOf(this.content, y.id))
+      this.log('action', `${actor.name}は${def.name}から${this.itemName(y.id)}x${added}`)
+      if (added < y.n) this.log('action', `${this.itemName(y.id)}が持ちきれない`)
+    }
+    ent.charges -= 1
+    if (ent.charges <= 0) {
+      ent.regrowMin = pNum(def, 'regrowMinutes')
+      this.log('action', `${def.name}を採り尽くした`)
+    }
+  }
+
+  private harvest(actor: Actor, uid: string) {
+    const ent = this.findEntity(uid)
+    const def = ent ? this.content.charas.get(ent.defId) : undefined
+    if (!ent || !def || ent.alive || ent.harvested) return
+    if (!this.near(actor, ent.pos)) return this.fail(`${ent.name}から遠い`)
+    for (const y of stacks(def, 'drops')) {
+      const added = addItems(actor.inventory, y.id, y.n, stackMaxOf(this.content, y.id))
+      this.log('action', `${actor.name}は${def.name}を解体し${this.itemName(y.id)}x${added}`)
+    }
+    ent.harvested = true
+  }
+
+  private attackAnimal(actor: Actor, uid: string) {
+    if (actor.category !== 'avatar') return
+    const ent = this.findEntity(uid)
+    const def = ent ? this.content.charas.get(ent.defId) : undefined
+    const weapon = this.content.weapons.get(actor.equipment.weapon)
+    if (!ent || !def || !weapon || !ent.alive || def.params.huntable !== true) return
+    if (actor.attackCd > 0) return this.fail('まだ振りかぶれない')
+    if (dist(actor.pos, ent.pos) > pNum(weapon, 'range')) return this.fail(`${ent.name}に届かない`)
+    const result = strike(this, {
+      name: actor.name,
+      attack: pNum(weapon, 'attack'),
+      hitBonus: pNum(weapon, 'hitBonus'),
+      via: weapon.name,
+    }, { name: def.name, defense: pNum(def, 'defense') })
+    actor.attackCd = pNum(weapon, 'cooldownSec')
+    ent.hp -= result.damage
+    ent.fleeMin = pNum(def, 'fleeMinutes')
+    if (ent.hp <= 0) {
+      ent.hp = 0
+      ent.alive = false
+      this.log('combat', `${def.name}を倒した`)
+    }
+  }
+
+  private collect(actor: Actor, uid: string) {
+    const ent = this.findEntity(uid)
+    const def = ent ? this.content.objects.get(ent.defId) : undefined
+    const tool = this.content.tools.get(actor.water.toolId)
+    if (!ent || !def || !tool || def.params.interact !== 'water') return
+    if (dist(actor.pos, ent.pos) > this.waterRange()) return this.fail('水辺から遠い')
+    const liquidId = pStr(def, 'liquid')
+    if (!strList(tool, 'accepts').includes(liquidId)) return this.fail('この容器には汲めない')
+    const room = pNum(tool, 'capacityMl') - waterTotal(actor.water.contentsMl)
+    if (room <= 0) return this.fail('水袋が一杯だ')
+    const add = Math.min(room, pNum(tool, 'collectMl'))
+    actor.water.contentsMl[liquidId] = (actor.water.contentsMl[liquidId] ?? 0) + add
+    this.log('action', `${actor.name}は${this.itemName(liquidId)}を${add}ml汲んだ（残容量${Math.floor(room - add)}ml）`)
+  }
+
+  private fuel(actor: Actor, uid: string) {
+    const ent = this.findEntity(uid)
+    const def = ent ? this.content.buildings.get(ent.defId) : undefined
+    if (!ent || !def || !this.functionsOf(ent).includes('heat')) return
+    if (!this.near(actor, ent.pos)) return this.fail(`${ent.name}から遠い`)
+    const item = pStr(def, 'fuelItem')
+    if (!removeItems(actor.inventory, item, 1)) return this.fail(`${this.itemName(item)}がない`)
+    ent.fuelMin += pNum(def, 'fuelMinutesPerItem')
+    const was = ent.lit
+    ent.lit = true
+    this.log('action', was ? `${ent.name}に${this.itemName(item)}をくべた` : `${ent.name}に火がついた`)
+  }
+
+  private beginCraft(actor: Actor, recipeId: string, uid: string) {
+    const recipe = this.content.recipes.get(recipeId)
+    const station = this.findEntity(uid)
+    if (!recipe || !station) return
+    if (!this.functionsOf(station).includes(String(recipe.params.stationFunction))) return this.fail('この設備ではできない')
+    if (!this.near(actor, station.pos)) return this.fail(`${station.name}から遠い`)
+    if (recipe.params.requireLit === true && !station.lit) return this.fail('火がついていない')
+    if (recipe.category === 'cook') {
+      for (const s of stacks(recipe, 'input')) {
+        if (countOf(actor.inventory, s.id) < s.n) return this.fail(`${recipe.name}の材料が足りない`)
+      }
+    } else {
+      const from = (recipe.params.liquid as { from?: string } | undefined)?.from ?? ''
+      if ((actor.water.contentsMl[from] ?? 0) <= 0) return this.fail(`${this.itemName(from)}がない`)
+    }
+    this.startBusy(actor, pNum(recipe, 'minutes'), recipe.name, 'craft', { recipeId, uid })
+  }
+
+  private finishCraft(actor: Actor, recipeId: string, uid: string) {
+    const recipe = this.content.recipes.get(recipeId)
+    const station = this.findEntity(uid)
+    if (!recipe || !station) return
+    if (recipe.params.requireLit === true && !station.lit) return this.fail(`${recipe.name}は火が消えて失敗した`)
+    if (recipe.category === 'cook') {
+      for (const s of stacks(recipe, 'input')) {
+        if (countOf(actor.inventory, s.id) < s.n) return this.fail(`${recipe.name}の材料が足りない`)
+      }
+      for (const s of stacks(recipe, 'input')) removeItems(actor.inventory, s.id, s.n)
+      for (const s of stacks(recipe, 'output')) {
+        const added = addItems(actor.inventory, s.id, s.n, stackMaxOf(this.content, s.id))
+        this.log('action', `${actor.name}は${recipe.name}で${this.itemName(s.id)}x${added}`)
+      }
+      return
+    }
+    const liquid = recipe.params.liquid as { from: string; to: string; all?: boolean }
+    const have = actor.water.contentsMl[liquid.from] ?? 0
+    if (have <= 0) return this.fail(`${this.itemName(liquid.from)}がない`)
+    const move = liquid.all === false ? Math.min(have, 200) : have
+    actor.water.contentsMl[liquid.from] = have - move
+    actor.water.contentsMl[liquid.to] = (actor.water.contentsMl[liquid.to] ?? 0) + move
+    this.log('action', `${actor.name}は${recipe.name}（${move}mlを${this.itemName(liquid.to)}に）`)
+  }
+
+  private eat(actor: Actor, itemId: string) {
+    const rec = this.content.consumables.get(itemId)
+    if (!rec || rec.category !== 'food') return this.fail('それは食べられない')
+    if (!removeItems(actor.inventory, itemId, 1)) return this.fail(`${rec.name}を持っていない`)
+    applyUse(this, actor, pObj(rec, 'use'), rec.name)
+    this.log('action', `${actor.name}は${rec.name}を食べた`)
+  }
+
+  private drink(actor: Actor) {
+    for (const [id, ml] of Object.entries(actor.water.contentsMl)) {
+      const liq = this.content.consumables.get(id)
+      if (!liq || liq.params.drinkable !== true) continue
+      const sip = pNum(liq, 'sipMl')
+      if (ml + 1e-9 < sip) continue
+      actor.water.contentsMl[id] = ml - sip
+      applyUse(this, actor, pObj(liq, 'use'), liq.name)
+      this.log('action', `${actor.name}は${liq.name}を${sip}ml飲んだ`)
+      return
+    }
+    const dirty = Object.entries(actor.water.contentsMl).some(([id, ml]) => ml > 0 && this.content.consumables.get(id)?.params.drinkable === false)
+    this.fail(dirty ? '生水は飲めない。沸かす必要がある' : '飲める水がない')
+  }
+
+  private beginCare(actor: Actor, category: string, mode: string, stationUid?: string) {
+    const care = findCare(this.content, category, mode)
+    if (!care) return this.fail(`ケアがない ${category}/${mode}`)
+    if (this.state.mode === 'dungeon' && category === 'sleep') return this.fail('ダンジョンの休息は「休憩」。奇襲の危険がある')
+    if (care.params.requires === 'water' && !this.objectsByCategory('water').some((e) => dist(actor.pos, e.pos) <= this.waterRange())) {
+      return this.fail(`${care.name}には水辺が必要`)
+    }
+    let station: Entity | undefined
+    if (typeof care.params.requiresBuildingFunction === 'string') {
+      station = stationUid ? this.findEntity(stationUid) : undefined
+      if (!station || !this.functionsOf(station).includes(String(care.params.requiresBuildingFunction))) return this.fail(`${care.name}の設備がない`)
+      if (!this.near(actor, station.pos)) return this.fail(`${station.name}から遠い`)
+      if (station.occupiedBy && station.occupiedBy !== actor.id) return this.fail(`${station.name}は使用中`)
+      station.occupiedBy = actor.id
+    }
+    const mins = typeof care.params.untilHour === 'number' ? minutesUntil(this.state.timeMin, care.params.untilHour) : pNum(care, 'minutes')
+    this.startBusy(actor, mins, care.name, 'care', { category, mode, stationUid: station?.uid ?? '' })
+  }
+
+  private enterCave(actor: Actor) {
+    if (actor.category !== 'avatar') return
+    if (this.state.flags.playerAbducted) return this.fail('連れ去られた状態では洞窟に入れない。ベッドで眠ると戻れる')
+    const cave = this.objectsByCategory('cave').find((e) => this.near(actor, e.pos))
+    if (!cave) return this.fail('洞窟が遠い')
+    this.state.mode = 'dungeon'
+    this.openFloor(1, 'down')
+    this.log('transition', `モード切替 フィールド → ダンジョン（${this.floorRec().name} / seed ${this.state.seed}）`)
+    for (const c of this.companions) {
+      const ch = this.content.charas.get(c.charaId)
+      if (!ch || c.traumatized || ch.params.joinExpedition === false) {
+        c.inParty = false
+        this.log('ai', `${c.name}は拠点に残る`)
+      } else {
+        c.inParty = true
+        this.log('ai', `${c.name}が同行する`)
+      }
+    }
+  }
+
+  private stashMove(actor: Actor, itemId: string, dir: 'put' | 'take') {
+    if (!this.objectsByCategory('stash').some((e) => this.near(actor, e.pos))) return this.fail('荷物が遠い')
+    if (dir === 'put' && itemId === actor.water.toolId) return this.fail('水袋は預けられない')
+    const from = dir === 'put' ? actor.inventory : this.state.stash
+    const to = dir === 'put' ? this.state.stash : actor.inventory
+    if (!removeItems(from, itemId, 1)) return this.fail(`${this.itemName(itemId)}がない`)
+    addItems(to, itemId, 1, stackMaxOf(this.content, itemId))
+    this.log('action', dir === 'put' ? `${this.itemName(itemId)}を預けた` : `${this.itemName(itemId)}を取り出した`)
+  }
+
+  private dungeonCommand(id: string, parts: string[]) {
+    const d = this.state.dungeon
+    if (this.state.mode !== 'dungeon' || !d) return this.fail('ダンジョンにいない')
+    if (id === 'dungeon_forward') this.dungeonMove(true)
+    else if (id === 'dungeon_back') this.dungeonMove(false)
+    else if (id === 'dungeon_left') this.dungeonTurn(-1)
+    else if (id === 'dungeon_right') this.dungeonTurn(1)
+    else if (id === 'dungeon_camp') this.dungeonCamp()
+    else if (id === 'dungeon_down') this.dungeonDown()
+    else if (id === 'dungeon_up') this.dungeonUp()
+    else if (id === 'dungeon_escape' || id === 'combat_item:escape') this.escapeDungeon(this.player)
+    else if (id === 'combat_fight') {
+      if (!this.state.combat) return this.fail('戦闘していない')
+      this.playerStrike()
+      this.afterPlayerCombatAction(true)
+    } else if (id === 'combat_defend') {
+      if (!this.state.combat) return this.fail('戦闘していない')
+      this.state.combat.defending = true
+      this.log('combat', `${this.player.name}は防御態勢`)
+      this.afterPlayerCombatAction(true)
+    } else if (id === 'combat_flee') this.dungeonFlee()
+    else if (parts[0] === 'combat_item' && parts[1] === 'eat') {
+      this.eat(this.player, parts[2] ?? '')
+      if (this.state.combat) this.afterPlayerCombatAction(true)
+    } else if (parts[0] === 'combat_item' && parts[1] === 'drink') {
+      this.drink(this.player)
+      if (this.state.combat) this.afterPlayerCombatAction(true)
+    } else this.fail(`未知のダンジョン操作 ${id}`)
+  }
+
+  private dungeonActions(): Action[] {
+    const d = this.state.dungeon
+    if (!d) return []
+    const actions: Action[] = []
+    if (this.state.combat) {
+      actions.push({ id: 'combat_fight', label: '戦う', enabled: true, primary: true })
+      actions.push({ id: 'combat_defend', label: '防御', enabled: true })
+      actions.push({ id: 'combat_flee', label: '逃げる', enabled: true })
+    } else {
+      actions.push({ id: 'dungeon_forward', label: '前進', enabled: true, primary: true })
+      actions.push({ id: 'dungeon_left', label: '左を向く', enabled: true })
+      actions.push({ id: 'dungeon_right', label: '右を向く', enabled: true })
+      actions.push({ id: 'dungeon_back', label: '後退', enabled: true })
+      actions.push({ id: 'dungeon_camp', label: '休憩（奇襲あり）', enabled: true })
+      if (d.cells[d.y][d.x].start) actions.push({ id: 'dungeon_up', label: d.floor <= 1 ? '上の階段（地上）' : '上の階段', enabled: true })
+      if (d.cells[d.y][d.x].stairs) actions.push({ id: 'dungeon_down', label: '下の階段', enabled: true })
+    }
+    for (const stack of this.player.inventory) {
+      const rec = this.content.consumables.get(stack.id)
+      if (rec?.category === 'food') {
+        const id = this.state.combat ? `combat_item:eat:${stack.id}` : `eat:${stack.id}`
+        actions.push({ id, label: `${rec.name}を食べる`, enabled: true })
+      }
+    }
+    if (this.canDrink(this.player)) {
+      actions.push({ id: this.state.combat ? 'combat_item:drink' : 'drink', label: '清水を飲む', enabled: true })
+    }
+    actions.push({ id: 'care:relief:open', label: this.careName('relief', 'open'), enabled: true })
+    if (this.count('player', this.escapeItem()?.id ?? '') > 0) {
+      actions.push({ id: 'dungeon_escape', label: this.escapeItem()?.name ?? '脱出', enabled: true })
+    }
+    return actions
+  }
+
+  private dungeonMove(forward: boolean) {
+    const d = this.state.dungeon
+    if (!d || this.state.combat) return this.fail('今は移動できない')
+    const facing = DIRS[d.dir]
+    const dir = forward ? facing : OPP[facing]
+    if (!d.cells[d.y][d.x].open[dir]) return this.fail('壁だ')
+    d.prevX = d.x
+    d.prevY = d.y
+    d.x += DX[dir]
+    d.y += DY[dir]
+    this.log('action', `移動 (${d.x},${d.y}) ${DIR_JA[DIRS.indexOf(dir)]}`)
+    this.checkEncounter()
+  }
+
+  private dungeonTurn(delta: number) {
+    const d = this.state.dungeon
+    if (!d || this.state.combat) return this.fail('今は向けない')
+    d.dir = (d.dir + delta + 4) % 4
+    this.log('action', `向き ${DIR_JA[d.dir]}`)
+  }
+
+  private checkEncounter() {
+    const d = this.state.dungeon
+    if (!d) return
+    const cell = d.cells[d.y][d.x]
+    if (cell.checked || cell.start || cell.stairs) return
+    cell.checked = true
+    const det = this.partyDetection()
+    const floor = this.floorRec()
+    const chance = pNum(floor, 'encounterChance') * det
+    const roll = this.rng.nextRoll()
+    this.log('combat', `検知ロール ${roll.toFixed(2)} / 閾値 ${chance.toFixed(2)} 倍率x${det.toFixed(2)}`)
+    if (roll < chance) this.startCombat()
+  }
+
+  private partyDetection(): number {
+    let m = this.player.detectionMul
+    for (const c of this.companions) if (c.inParty) m = Math.max(m, c.detectionMul)
+    return m
+  }
+
+  private startCombat() {
+    const d = this.state.dungeon
+    if (!d || this.state.combat) return
+    const enemy = pickFrom(this.rng.nextRoll(), d.eligible)
+    if (!enemy) {
+      this.log('combat', `${d.landscapeName}のティア${d.tier}には出現候補がいない`)
+      return
+    }
+    this.state.combat = {
+      enemyId: enemy.id,
+      enemyName: enemy.name,
+      enemyHp: enemy.hp,
+      enemyMax: enemy.hp,
+      enemyAttack: enemy.attack,
+      enemyDefense: enemy.defense,
+      enemyHitBonus: enemy.hitBonus,
+      enemyImage: enemy.image,
+      attackMul: enemy.attackMul,
+      skillName: enemy.skillName,
+      magicPower: enemy.magicPower,
+      magicName: enemy.magicName,
+      round: 1,
+      defending: false,
+    }
+    d.phase = 'combat'
+    const bits = [
+      enemy.skillName ? `技能${enemy.skillName}×${enemy.attackMul}` : '',
+      enemy.magicName ? `魔法${enemy.magicName}+${enemy.magicPower}` : '',
+    ].filter(Boolean).join(' ')
+    this.log('combat', `${enemy.name}が現れた ティア${d.tier} ${d.landscapeName} HP${enemy.hp} 攻撃${enemy.attack} 防御${enemy.defense} 命中${enemy.hitBonus}${bits ? ' ' + bits : ''}`)
+  }
+
+  private dungeonCamp() {
+    if (this.state.combat) return this.fail('戦闘中は休憩できない')
+    const floor = this.floorRec()
+    const mins = pNum(floor, 'campMinutes')
+    this.log('action', `ダンジョンで${mins}分休憩する`)
+    this.advance(mins)
+    if (this.state.mode !== 'dungeon' || !this.state.dungeon) return
+    const delta = pNum(floor, 'campFatigueDelta')
+    const party = [this.player, ...this.companions.filter((c) => c.inParty)]
+    for (const actor of party) changeNeed(this, actor, 'fatigue', delta, 'add', '休憩')
+    const roll = this.rng.nextRoll()
+    const chance = pNum(floor, 'ambushChance')
+    const forced = this.state.forceAmbush
+    this.state.forceAmbush = false
+    this.log('combat', forced ? `強制奇襲（ロール ${roll.toFixed(2)}）` : `奇襲ロール ${roll.toFixed(2)} / 閾値 ${chance.toFixed(2)}`)
+    if (forced || roll < chance) this.startCombat()
+    else this.log('action', '無事に休憩した')
+  }
+
+  private dungeonDown() {
+    const d = this.state.dungeon
+    if (!d) return
+    if (this.state.combat) return this.fail('戦闘中は移動できない')
+    if (!d.cells[d.y][d.x].stairs) return this.fail('ここに下り階段はない')
+    const next = d.floor + 1
+    this.log('action', `下の階段で ${next} 階へ`)
+    this.openFloor(next, 'down')
+  }
+
+  private dungeonUp() {
+    const d = this.state.dungeon
+    if (!d) return
+    if (this.state.combat) return this.fail('戦闘中は移動できない')
+    if (!d.cells[d.y][d.x].start) return this.fail('ここに上り階段はない')
+    if (d.floor <= 1) {
+      this.log('action', '上の階段で地上へ戻った')
+      this.leaveDungeon(true)
+      return
+    }
+    const next = d.floor - 1
+    this.log('action', `上の階段で ${next} 階へ`)
+    this.openFloor(next, 'up')
+  }
+
+  private openFloor(floor: number, landing: 'down' | 'up') {
+    const rules = this.floorRec()
+    const rolled = rollFloor(this.content, this.state.seed, floor)
+    const w = pNum(rules, 'width')
+    const h = pNum(rules, 'height')
+    const cells = generateMaze(rolled.mazeSeed, w, h)
+    let x = 0
+    let y = 0
+    if (landing === 'up') {
+      for (let cy = 0; cy < h; cy++) {
+        for (let cx = 0; cx < w; cx++) {
+          if (cells[cy][cx].stairs) {
+            x = cx
+            y = cy
+          }
+        }
+      }
+    }
+    this.state.combat = null
+    this.state.dungeon = {
+      floorId: rules.id,
+      floor: rolled.floor,
+      tier: rolled.tier,
+      jitter: rolled.jitter,
+      landscapeId: rolled.landscapeId,
+      landscapeName: rolled.landscapeName,
+      eligible: rolled.eligible.map((m) => ({
+        id: m.id,
+        name: m.name,
+        tierMin: m.tierMin,
+        hp: m.hp,
+        attack: m.attack,
+        defense: m.defense,
+        hitBonus: m.hitBonus,
+        image: m.image,
+        attackMul: m.attackMul,
+        skillName: m.skillName,
+        magicPower: m.magicPower,
+        magicName: m.magicName,
+      })),
+      locked: rolled.locked,
+      seed: rolled.mazeSeed,
+      width: w,
+      height: h,
+      cells,
+      x,
+      y,
+      dir: 0,
+      prevX: x,
+      prevY: y,
+      phase: 'explore',
+    }
+    this.log('combat', `${rolled.floor}階 ティア${rolled.tier}（階${rolled.floor} 揺れ${rolled.jitter >= 0 ? '+' : ''}${rolled.jitter}） 地形:${rolled.landscapeName}`)
+    const lines = rolled.eligible.map((m) => `${m.name} HP${m.hp} 攻${m.attack} 防${m.defense} 命中${m.hitBonus}`)
+    this.log('combat', lines.length ? `出現候補: ${lines.join(' / ')}` : '出現候補: なし')
+    if (rolled.locked.length) {
+      this.log('combat', `未解禁: ${rolled.locked.map((m) => `${m.name}はティア${m.tierMin}から`).join('、')}`)
+    }
+  }
+
+  private dungeonFlee() {
+    if (!this.state.combat || !this.state.dungeon) return this.fail('戦闘していない')
+    const roll = this.rng.nextRoll()
+    const chance = pNum(this.floorRec(), 'fleeChance')
+    this.log('combat', `逃走ロール ${roll.toFixed(2)} / 閾値 ${chance.toFixed(2)}`)
+    if (roll < chance) {
+      const d = this.state.dungeon
+      d.x = d.prevX
+      d.y = d.prevY
+      d.phase = 'explore'
+      this.state.combat = null
+      this.log('combat', '逃走した')
+      return
+    }
+    this.log('combat', '逃走失敗')
+    this.enemyStrike()
+    if (this.state.combat && this.state.mode === 'dungeon') {
+      this.state.combat.defending = false
+      this.state.combat.round += 1
+    }
+  }
+
+  private playerStrike() {
+    const combat = this.state.combat
+    const weapon = this.content.weapons.get(this.player.equipment.weapon)
+    const enemy = combat ? this.content.charas.get(combat.enemyId) : undefined
+    if (!combat || !weapon || !enemy) return
+    const result = strike(this, {
+      name: this.player.name,
+      attack: pNum(weapon, 'attack'),
+      hitBonus: pNum(weapon, 'hitBonus'),
+      via: weapon.name,
+    }, { name: enemy.name, defense: combat.enemyDefense })
+    combat.enemyHp -= result.damage
+  }
+
+  private companionStrike() {
+    const combat = this.state.combat
+    const actor = this.companions.find((a) => a.inParty && !a.traumatized && a.hp > 0)
+    if (!combat || !actor) return
+    const chara = this.content.charas.get(actor.charaId)
+    const enemy = this.content.charas.get(combat.enemyId)
+    if (!chara || !enemy) return
+    this.log('ai', `${actor.name}は攻撃する`)
+    const result = strike(this, {
+      name: actor.name,
+      attack: pNum(chara, 'unarmedAttack'),
+      hitBonus: pNum(chara, 'unarmedHitBonus'),
+      via: '素手',
+    }, { name: combat.enemyName, defense: combat.enemyDefense })
+    combat.enemyHp -= result.damage
+  }
+
+  private enemyStrike() {
+    const combat = this.state.combat
+    if (!combat || combat.enemyHp <= 0) return
+    const enemy = this.content.charas.get(combat.enemyId)
+    if (!enemy) return
+    const allies = [this.player, ...this.companions.filter((a) => a.inParty && !a.traumatized && a.hp > 0)]
+    const target = allies.length > 1 && this.rng.next() < 0.5 ? allies[1] : allies[0]
+    const bonus = combat.defending ? pNum(tuningRec(this.content, 'combat'), 'defendBonus') : 0
+    let defense = 0
+    if (target.category === 'avatar') {
+      const armor = this.content.armor.get(target.equipment.armor)
+      defense = armor ? pNum(armor, 'defense') : 0
+    } else {
+      defense = pNum(this.content.charas.get(target.charaId)!, 'defense')
+    }
+    let attack = combat.enemyAttack * combat.attackMul + combat.magicPower
+    const via = [combat.skillName, combat.magicName].filter(Boolean).join('+') || combat.enemyName
+    const result = strike(this, {
+      name: enemy.name,
+      attack,
+      hitBonus: combat.enemyHitBonus,
+      via,
+    }, { name: target.name, defense }, bonus)
+    target.hp -= result.damage
+    this.checkCollapse(target, 'combat')
+  }
+
+  private afterPlayerCombatAction(includeCompanion: boolean) {
+    if (!this.state.combat) return
+    if (this.state.combat.enemyHp <= 0) return this.winCombat()
+    if (includeCompanion) {
+      this.companionStrike()
+      if (!this.state.combat) return
+      if (this.state.combat.enemyHp <= 0) return this.winCombat()
+    }
+    this.enemyStrike()
+    if (this.state.mode !== 'dungeon' || !this.state.combat) return
+    if (this.state.combat.enemyHp <= 0) return this.winCombat()
+    this.state.combat.defending = false
+    this.state.combat.round += 1
+  }
+
+  private winCombat() {
+    const d = this.state.dungeon
+    const name = this.state.combat?.enemyName ?? ''
+    if (d) {
+      d.phase = 'explore'
+      d.cells[d.y][d.x].checked = true
+    }
+    this.state.combat = null
+    this.log('combat', `${name}を倒した`)
+  }
+
+  private escapeDungeon(actor: Actor) {
+    if (this.state.mode !== 'dungeon') return this.fail('ここでは使えない')
+    const scroll = this.escapeItem()
+    if (!scroll) return this.fail('脱出の手段がデータにない')
+    if (!removeItems(actor.inventory, scroll.id, 1)) return this.fail(`${scroll.name}を持っていない`)
+    this.log('transition', `${actor.name}は${scroll.name}を読んだ`)
+    this.leaveDungeon(true)
+  }
+
+  private escapeItem(): Rec | undefined {
+    for (const rec of this.content.consumables.values()) {
+      const use = rec.params.use as { effect?: string } | undefined
+      if (use?.effect === 'escape_dungeon') return rec
+    }
+    return undefined
+  }
+
+  private floorRec(): Rec {
+    const id = this.state.dungeon?.floorId
+    return this.content.dungeons.find((d) => d.id === id) ?? this.content.dungeons[0]
+  }
+
+  private startBusy(actor: Actor, mins: number, label: string, kind: string, payload: Record<string, string>) {
+    const busy: Busy = { remainingMin: mins, label, kind, payload }
+    actor.busy = busy
+    this.log('action', `${actor.name}は${label}を始めた（${mins.toFixed(0)}分）`)
+  }
+
+  private finishBusy(actor: Actor) {
+    const busy = actor.busy
+    if (!busy) return
+    actor.busy = null
+    const uid = busy.payload.stationUid
+    if (uid) {
+      const ent = this.findEntity(uid)
+      if (ent?.occupiedBy === actor.id) ent.occupiedBy = null
+    }
+    if (busy.kind === 'gather') this.finishGather(actor, busy.payload.uid ?? '')
+    else if (busy.kind === 'craft') this.finishCraft(actor, busy.payload.recipeId ?? '', busy.payload.uid ?? '')
+    else if (busy.kind === 'care') {
+      const care = findCare(this.content, busy.payload.category ?? '', busy.payload.mode ?? '')
+      if (!care) return
+      applyCare(this, actor, care)
+      if (care.params.mode === 'bed') this.stabilize(actor)
+      this.log('action', `${actor.name}は${care.name}を終えた`)
+      this.checkCollapse(actor, 'care')
+    }
+  }
+
+  private cancelBusy(actor: Actor) {
+    if (!actor.busy) return
+    const uid = actor.busy.payload.stationUid
+    if (uid) {
+      const ent = this.findEntity(uid)
+      if (ent?.occupiedBy === actor.id) ent.occupiedBy = null
+    }
+    this.log('action', `${actor.name}は${actor.busy.label}を中断した`)
+    actor.busy = null
+  }
+
+  private functionsOf(ent: Entity): string[] {
+    const def = this.content.buildings.get(ent.defId)
+    if (!def || !Array.isArray(def.params.functions)) return []
+    return def.params.functions.filter((x): x is string => typeof x === 'string')
+  }
+
+  private near(actor: Actor, pos: Vec3, range = this.interactRange()): boolean {
+    return dist(actor.pos, pos) <= range
+  }
+
+  private buildingPos(gx: number, gz: number, edge: DirName | null): Vec3 {
+    const g = this.content.worldMeta.grid
+    const x = gx * g
+    const z = gz * g
+    if (edge === 'n') return { x, y: 0, z: z - g / 2 }
+    if (edge === 's') return { x, y: 0, z: z + g / 2 }
+    if (edge === 'e') return { x: x + g / 2, y: 0, z }
+    if (edge === 'w') return { x: x - g / 2, y: 0, z }
+    return { x, y: 0, z }
+  }
+
+  private careName(category: string, mode: string): string {
+    return findCare(this.content, category, mode)?.name ?? mode
+  }
+
+  private fail(msg: string): false {
+    this.log('action', msg)
+    return false
+  }
+}
+
+function round(n: number): number {
+  return Math.round(n * 10) / 10
+}
+
+function mapNum(rec: Record<string, number>): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const [k, v] of Object.entries(rec)) out[k] = round(v)
+  return out
+}
+
+function dungeonMap(d: NonNullable<GameState['dungeon']>): string[] {
+  const rows: string[] = []
+  for (let y = 0; y < d.height; y++) {
+    let line = ''
+    for (let x = 0; x < d.width; x++) {
+      const cell = d.cells[y][x]
+      if (x === d.x && y === d.y) line += '@'
+      else if (cell.stairs) line += '>'
+      else if (cell.start) line += 'S'
+      else if (cell.checked) line += '.'
+      else line += '?'
+    }
+    rows.push(line)
+  }
+  return rows
+}
+
+function catalog(content: Content) {
+  const brief = (recs: Iterable<Rec>) => [...recs].map((r) => ({ id: r.id, name: r.name, category: r.category }))
+  return {
+    weapons: brief(content.weapons.values()),
+    armor: brief(content.armor.values()),
+    consumables: brief(content.consumables.values()),
+    tools: brief(content.tools.values()),
+    charas: brief(content.charas.values()),
+    races: brief(content.races.values()),
+    landscapes: brief(content.landscapes.values()),
+    skills: brief(content.skills.values()),
+    magic: brief(content.magics.values()),
+    buildings: brief(content.buildings.values()),
+    objects: brief(content.objects.values()),
+    recipes: brief(content.recipes.values()),
+    needs: brief(content.needs.values()),
+    debuffs: brief(content.debuffs.values()),
+    care: brief(content.care),
+  }
+}

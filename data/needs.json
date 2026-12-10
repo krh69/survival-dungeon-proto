@@ -1,0 +1,117 @@
+{
+  "format": "need",
+  "formatVersion": 1,
+  "records": [
+    {
+      "id": "hunger",
+      "name": "満腹",
+      "category": "need",
+      "flavor": "高いほど満ちている。ゼロで倒れ、低いと飢餓になる。",
+      "params": {
+        "initial": 80,
+        "min": 0,
+        "max": 100,
+        "higherIsBetter": true,
+        "perGameHour": -3,
+        "collapseAt": 0
+      }
+    },
+    {
+      "id": "thirst",
+      "name": "水分",
+      "category": "need",
+      "flavor": "高いほど潤っている。清水を飲むと戻る。",
+      "params": {
+        "initial": 80,
+        "min": 0,
+        "max": 100,
+        "higherIsBetter": true,
+        "perGameHour": -4,
+        "collapseAt": 0
+      }
+    },
+    {
+      "id": "fatigue",
+      "name": "疲労",
+      "category": "need",
+      "flavor": "高いほど疲れている。睡眠中は自然増加が止まる。",
+      "params": {
+        "initial": 12,
+        "min": 0,
+        "max": 100,
+        "higherIsBetter": false,
+        "perGameHour": 4
+      }
+    },
+    {
+      "id": "cleanliness",
+      "name": "清潔",
+      "category": "need",
+      "flavor": "低いと体臭がつき、ダンジョンで見つかりやすくなる。",
+      "params": {
+        "initial": 80,
+        "min": 0,
+        "max": 100,
+        "higherIsBetter": true,
+        "perGameHour": -1.5
+      }
+    },
+    {
+      "id": "bladder",
+      "name": "尿意",
+      "category": "need",
+      "flavor": "高いほど限界に近い。最大まで溜めると粗相する。",
+      "params": {
+        "initial": 10,
+        "min": 0,
+        "max": 100,
+        "higherIsBetter": false,
+        "perGameHour": 5,
+        "overflow": {
+          "set": 0,
+          "cleanlinessAdd": -25,
+          "applyDebuff": "soiled",
+          "log": "尿意が限界で粗相した"
+        }
+      }
+    },
+    {
+      "id": "bowels",
+      "name": "便意",
+      "category": "need",
+      "flavor": "高いほど限界に近い。最大まで溜めると粗相する。",
+      "params": {
+        "initial": 6,
+        "min": 0,
+        "max": 100,
+        "higherIsBetter": false,
+        "perGameHour": 2,
+        "overflow": {
+          "set": 0,
+          "cleanlinessAdd": -30,
+          "applyDebuff": "soiled",
+          "log": "便意が限界で粗相した"
+        }
+      }
+    },
+    {
+      "id": "body_temperature",
+      "name": "体温",
+      "category": "temperature",
+      "flavor": "外気温と焚火と防具に引っ張られる。低すぎると倒れる。",
+      "params": {
+        "initial": 36.6,
+        "comfortBody": 36.8,
+        "comfortAmbient": 14,
+        "coldSlope": 0.2,
+        "lerpPerHour": 0.25,
+        "ambientDay": 18,
+        "ambientNight": 2,
+        "dayStartHour": 6,
+        "nightStartHour": 18,
+        "criticalLow": 30,
+        "criticalHigh": 42
+      }
+    }
+  ]
+}

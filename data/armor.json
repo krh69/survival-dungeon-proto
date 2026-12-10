@@ -1,0 +1,17 @@
+{
+  "format": "armor",
+  "formatVersion": 1,
+  "records": [
+    {
+      "id": "traveler_clothes",
+      "name": "旅人の服",
+      "category": "body",
+      "flavor": "薄手の旅装束。刃はほとんど止めないが、夜風は少しだけしのぐ。",
+      "params": {
+        "defense": 3,
+        "equipSlot": "body",
+        "coldResist": 1
+      }
+    }
+  ]
+}

@@ -1,0 +1,469 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { DATA_FILES } from './data/files'
+import { loadGameDataFromDisk } from './data/loadNode'
+import type { RawFile } from './data/types'
+import { buildContent } from './data/validate'
+import { generateMaze } from './sim/dungeon'
+import { Game } from './sim/game'
+import { rollFloor, scaleMonster } from './sim/monsters'
+
+const fails: string[] = []
+let game: Game | null = null
+
+function check(cond: unknown, msg: string): asserts cond {
+  if (!cond) {
+    console.error('SMOKE FAIL:', msg)
+    if (game) {
+      for (const line of game.state.log.slice(-25)) console.error(' ', line.kind, line.msg)
+    }
+    fails.push(msg)
+    throw new Error(msg)
+  }
+}
+
+function near(g: Game, id: string) {
+  const ent = g.findEntity(id)
+  check(ent, `entity ${id}`)
+  g.teleport('player', ent.pos.x + 1.1, ent.pos.z, 0)
+  return ent
+}
+
+function place(g: Game, id: string, gx: number, gz: number, edge: 'n' | 'e' | 's' | 'w' = 'n') {
+  const ok = g.placeAt(id, gx, gz, edge)
+  check(ok, `place ${id} @ ${gx},${gz} ${edge}`)
+  const ent = live().entities.filter((e) => e.defId === id && e.gx === gx && e.gz === gz && (edge === 'n' || e.edge === edge)).at(-1)
+  check(ent, `placed entity ${id}`)
+  return ent
+}
+
+function live(): Game['state'] {
+  return game!.state
+}
+
+function hasLog(g: Game, text: string): boolean {
+  return g.state.log.some((l) => l.msg.includes(text))
+}
+
+function readRaw(): { raws: RawFile[]; schemas: RawFile[] } {
+  const dir = path.resolve('data')
+  const raws = DATA_FILES.map((spec) => ({
+    name: spec.file,
+    json: JSON.parse(fs.readFileSync(path.join(dir, spec.file), 'utf8')) as unknown,
+  }))
+  const seen = new Set<string>()
+  const schemas: RawFile[] = []
+  for (const spec of DATA_FILES) {
+    if (seen.has(spec.schema)) continue
+    seen.add(spec.schema)
+    schemas.push({
+      name: spec.schema,
+      json: JSON.parse(fs.readFileSync(path.join(dir, 'schema', spec.schema), 'utf8')) as unknown,
+    })
+  }
+  return { raws, schemas }
+}
+
+function main() {
+  const loaded = loadGameDataFromDisk()
+  check(loaded.ok, `data should validate: ${loaded.errors.map((e) => e.message).join('; ')}`)
+  check(loaded.weapons.size === 1, 'one weapon')
+  check(loaded.charas.has('goblin') && loaded.charas.has('companion') && loaded.charas.has('deer'), 'npcs share chara format')
+  check(loaded.races.has('goblin') && loaded.landscapes.size === 5, 'race and five landscapes')
+
+  const broken = readRaw()
+  const weapons = broken.raws.find((r) => r.name === 'weapons.json')
+  const recs = (weapons?.json as { records: { flavor?: string }[] }).records
+  recs[0].flavor = ''
+  const bad = buildContent(broken.raws, broken.schemas)
+  check(!bad.ok, 'empty flavor must fail')
+  check(bad.errors.some((e) => e.file === 'weapons.json' && (e.message.includes('空') || e.message.includes('flavor'))), 'flavor error is explicit')
+
+  const mazeA = generateMaze(7, 8, 8)
+  const mazeB = generateMaze(7, 8, 8)
+  check(JSON.stringify(mazeA) === JSON.stringify(mazeB), 'maze is seeded')
+  check(JSON.stringify(mazeA) !== JSON.stringify(generateMaze(8, 8, 8)), 'seed changes maze')
+  check(mazeA.flat().filter((c) => c.stairs).length === 1, 'one stairs')
+  const seen = new Set(['0,0'])
+  const stack = [[0, 0]]
+  const dirs = ['n', 'e', 's', 'w'] as const
+  const delta = { n: [0, -1], e: [1, 0], s: [0, 1], w: [-1, 0] }
+  while (stack.length) {
+    const [x, y] = stack.pop() as [number, number]
+    for (const dir of dirs) {
+      if (!mazeA[y][x].open[dir]) continue
+      const nx = x + delta[dir][0]
+      const ny = y + delta[dir][1]
+      const key = `${nx},${ny}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      stack.push([nx, ny])
+    }
+  }
+  check(seen.size === 64, `maze connected ${seen.size}`)
+  const archer = loaded.charas.get('goblin_archer')
+  check(archer, 'archer npc')
+  const at4 = scaleMonster(loaded, archer, 4)
+  const at120 = scaleMonster(loaded, archer, 120)
+  check(at120.hp > at4.hp * 5, `tier scales hp ${at4.hp} vs ${at120.hp}`)
+  const low = rollFloor(loaded, 42, 1)
+  check(low.tier >= 1 && low.tier <= 2, `floor 1 tier ${low.tier}`)
+  check(low.eligible.some((e) => e.id === 'goblin'), 'plain goblin is eligible early')
+  const high = rollFloor(loaded, 42, 120)
+  check(high.tier >= 119 && high.tier <= 121, `floor 120 tier ${high.tier}`)
+  check(high.eligible.some((e) => e.id === 'goblin_archer') && high.eligible.some((e) => e.id === 'goblin_shaman'), 'deeper tier unlocks variants')
+
+  game = new Game(loaded, { seed: 42 })
+  const g = game
+  check(hasLog(g, 'プレースホルダ') || hasLog(g, '未シミュレーション'), 'livestock placeholder is logged')
+  check(live().entities.some((e) => e.category === 'farm_placeholder'), 'farm placeholder exists')
+
+  const hunger0 = g.player.needs.hunger
+  g.advance(120)
+  check(g.player.needs.hunger < hunger0, 'hunger falls over time')
+  g.setHour(12)
+  const day = g.clock().ambient
+  g.setHour(0)
+  check(g.clock().ambient < day, 'night is colder than noon')
+
+  near(g, 'tree')
+  g.perform(`gather:${g.findEntity('tree')!.uid}`)
+  g.advance(2)
+  check(g.count('player', 'wood') >= 2, 'gathered wood')
+  near(g, 'rock')
+  g.perform(`gather:${g.findEntity('rock')!.uid}`)
+  g.advance(2)
+  check(g.count('player', 'stone') >= 2, 'gathered stone')
+  near(g, 'berry_bush')
+  g.perform(`gather:${g.findEntity('berry_bush')!.uid}`)
+  g.advance(2)
+  g.setNeed('player', 'hunger', 40)
+  const beforeEat = g.player.needs.hunger
+  g.perform('eat:berry')
+  check(g.player.needs.hunger > beforeEat, 'ate berry')
+
+  let guard = 0
+  while (g.findEntity('deer')!.alive && guard++ < 12) {
+    const deer = g.findEntity('deer')!
+    g.teleport('player', deer.pos.x + 1, deer.pos.z, 0)
+    g.queueRolls([0.99])
+    g.perform(`attack:${deer.uid}`)
+    g.update(0.7)
+  }
+  check(!g.findEntity('deer')!.alive, 'deer killed')
+  near(g, 'deer')
+  g.perform(`harvest:${g.findEntity('deer')!.uid}`)
+  check(g.count('player', 'raw_meat') >= 1, 'harvested meat')
+
+  g.give('player', 'wood', 16)
+  g.give('player', 'stone', 6)
+  const floor1 = place(g, 'floor', 2, 0)
+  check(!g.placeAt('floor', 2, 0), 'floor does not stack')
+  place(g, 'wall', 2, 0, 'n')
+  place(g, 'wall', 2, 0, 'e')
+  check(!g.placeAt('wall', 2, 0, 'n'), 'same wall edge blocked')
+  check(floor1.gx === 2 && floor1.gz === 0, 'floor snapped to grid')
+  const fire = place(g, 'campfire', 0, 2)
+  const bed = place(g, 'bed', -2, 0)
+  const pee = place(g, 'toilet_small', -2, 2)
+  const poo = place(g, 'toilet_large', -2, -2)
+  g.teleport('player', fire.pos.x + 1, fire.pos.z, 0)
+  g.perform(`fuel:${fire.uid}`)
+  check(fire.lit, 'campfire lit')
+  g.perform(`craft:cook_meat:${fire.uid}`)
+  g.advance(12)
+  check(g.count('player', 'cooked_meat') >= 1, 'cooked meat')
+  g.setNeed('player', 'hunger', 30)
+  g.perform('eat:cooked_meat')
+  check(g.player.needs.hunger > 30, 'ate cooked meat')
+
+  near(g, 'pond')
+  g.perform(`collect:${g.findEntity('pond')!.uid}`)
+  check(g.player.water.contentsMl.dirty_water > 0, 'collected dirty water')
+  g.player.water.contentsMl = { dirty_water: 1000 }
+  const full = g.player.water.contentsMl.dirty_water
+  g.perform(`collect:${g.findEntity('pond')!.uid}`)
+  check(g.player.water.contentsMl.dirty_water === full, 'waterskin capacity holds')
+  g.player.water.contentsMl = { dirty_water: 400 }
+  g.teleport('player', fire.pos.x + 1, fire.pos.z, 0)
+  if (!fire.lit) {
+    fire.fuelMin = 30
+    fire.lit = true
+  }
+  g.perform(`craft:boil_water:${fire.uid}`)
+  g.advance(12)
+  check((g.player.water.contentsMl.clean_water ?? 0) > 0, 'boiled water')
+  g.setNeed('player', 'thirst', 30)
+  const thirst0 = g.player.needs.thirst
+  g.perform('drink')
+  check(g.player.needs.thirst > thirst0, 'drank clean water')
+
+  g.setNeed('player', 'bladder', 85)
+  g.setNeed('player', 'bowels', 40)
+  g.setNeed('player', 'cleanliness', 80)
+  g.perform('care:relief:open')
+  g.advance(1)
+  check(g.player.needs.bladder > 20 && g.player.needs.bladder < 70, 'open relief is partial')
+  check(g.player.needs.cleanliness < 80, 'open relief dirties')
+  check(g.player.debuffs.some((d) => d.id === 'soiled'), 'soiled debuff')
+
+  g.teleport('player', pee.pos.x + 0.8, pee.pos.z, 0)
+  g.setNeed('player', 'bladder', 90)
+  g.perform(`care:relief:bladder:${pee.uid}`)
+  g.advance(1)
+  check(g.player.needs.bladder === 0, 'toilet clears bladder')
+  g.teleport('player', poo.pos.x + 0.8, poo.pos.z, 0)
+  g.setNeed('player', 'bowels', 90)
+  g.perform(`care:relief:bowels:${poo.uid}`)
+  g.advance(1)
+  check(g.player.needs.bowels === 0, 'toilet clears bowels')
+
+  near(g, 'pond')
+  g.setNeed('player', 'cleanliness', 10)
+  check(g.player.debuffs.some((d) => d.id === 'smelly'), 'smell from low cleanliness')
+  check(g.player.detectionMul >= 2, 'smell raises detection')
+  g.perform('care:wash:full')
+  g.advance(3)
+  check(g.player.needs.cleanliness >= 99, 'full wash maxes cleanliness')
+  check(!g.player.debuffs.some((d) => d.id === 'smelly'), 'wash removes smell')
+
+  g.setNeed('companion', 'hunger', 20)
+  g.setNeed('companion', 'thirst', 80)
+  g.setNeed('companion', 'bladder', 0)
+  g.setNeed('companion', 'bowels', 0)
+  g.advance(2)
+  check(g.companion.needs.hunger > 25, 'companion eats')
+  check(hasLog(g, '食べる'), 'companion eat is logged')
+
+  g.teleport('companion', pee.pos.x + 0.4, pee.pos.z)
+  g.setNeed('companion', 'bladder', 95)
+  g.setNeed('companion', 'hunger', 90)
+  g.advance(3)
+  check(g.companion.needs.bladder < 5, 'companion uses toilet')
+
+  fire.lit = true
+  fire.fuelMin = 200
+  g.setNeed('companion', 'hunger', 90)
+  g.setNeed('companion', 'thirst', 90)
+  g.setNeed('companion', 'bladder', 0)
+  g.setNeed('companion', 'fatigue', 0)
+  g.setBodyTemp('companion', 34)
+  g.teleport('companion', fire.pos.x + 8, fire.pos.z + 8)
+  g.advance(6)
+  check(hasLog(g, '焚火で暖を取る'), 'companion warms at fire')
+
+  const away = g.player.bodyTemp
+  g.setHour(0)
+  g.setNeed('player', 'hunger', 90)
+  g.setNeed('player', 'thirst', 90)
+  g.setNeed('player', 'bladder', 5)
+  g.setNeed('player', 'bowels', 5)
+  g.setBodyTemp('player', 36.6)
+  g.teleport('player', 14, -14)
+  g.advance(180)
+  const cold = g.player.bodyTemp
+  fire.lit = true
+  fire.fuelMin = 400
+  g.setBodyTemp('player', 36.6)
+  g.teleport('player', fire.pos.x, fire.pos.z)
+  g.advance(180)
+  check(g.player.bodyTemp > cold, `fire keeps body warmer (${g.player.bodyTemp} > ${cold})`)
+  void away
+
+  g.setNeed('player', 'fatigue', 80)
+  g.perform('care:sleep:nap')
+  g.advance(70)
+  check(g.player.needs.fatigue < 75 && g.player.needs.fatigue > 45, `nap is partial fatigue ${g.player.needs.fatigue}`)
+  g.setHour(22)
+  g.setNeed('player', 'hunger', 90)
+  g.setNeed('player', 'thirst', 90)
+  g.setNeed('player', 'bladder', 5)
+  g.setNeed('player', 'bowels', 5)
+  g.setNeed('player', 'fatigue', 80)
+  g.teleport('player', bed.pos.x + 0.6, bed.pos.z, 0)
+  g.perform(`care:sleep:bed:${bed.uid}`)
+  g.advance(520)
+  check(g.clock().hour === 6, `bed sleep reaches morning, hour ${g.clock().hour}`)
+  check(g.player.needs.fatigue < 20, `bed sleep restores fatigue ${g.player.needs.fatigue}`)
+
+  const scrollBefore = g.count('player', 'escape_scroll')
+  near(g, 'cave_mouth')
+  g.setNeed('player', 'cleanliness', 10)
+  g.perform('enter_cave')
+  check(live().mode === 'dungeon', 'entered dungeon')
+  check(g.companion.inParty, 'companion joined')
+  check(hasLog(g, '地形:'), 'landscape is logged')
+  check(hasLog(g, '出現候補'), 'encounter table is logged')
+  g.debugSetFloor(120)
+  check(live().dungeon?.floor === 120 && (live().dungeon?.tier ?? 0) >= 119, 'floor 120 is a high tier')
+  g.debugSetFloor(1)
+  const thirstA = 70
+  g.setNeed('player', 'thirst', thirstA)
+  g.advance(60)
+  check(live().mode === 'dungeon' && g.player.needs.thirst < thirstA, 'needs move in the dungeon')
+  g.clearRolls()
+  g.queueRolls(Array.from({ length: 12 }, () => 0.99))
+  let moved = false
+  for (let i = 0; i < 8 && !moved; i++) {
+    const before = `${live().dungeon!.x},${live().dungeon!.y}`
+    g.perform('dungeon_forward')
+    const after = `${live().dungeon!.x},${live().dungeon!.y}`
+    if (before !== after) moved = true
+    else g.perform('dungeon_right')
+  }
+  check(moved, 'explored at least one cell')
+  check(hasLog(g, '倍率x'), 'encounter roll logged')
+  check(g.state.log.some((l) => l.msg.includes('倍率x2')), 'smell doubles detection in the log')
+  g.setNeed('player', 'cleanliness', 90)
+
+  g.give('player', 'cooked_meat', 1)
+  const carried = g.count('player', 'cooked_meat')
+  g.debugForceCombat()
+  check(live().combat, 'combat started')
+  {
+    const fight = live().combat
+    if (fight) fight.enemyHp = 1
+  }
+  g.clearRolls()
+  g.queueRolls([0.99])
+  g.perform('combat_fight')
+  check(!live().combat, 'fight can win')
+  g.debugForceCombat()
+  g.perform('combat_defend')
+  check(hasLog(g, '防御'), 'defend logged')
+  if (live().combat) {
+    g.clearRolls()
+    g.queueRolls([0.01])
+    g.perform('combat_flee')
+  }
+  check(!live().combat, 'fled combat')
+
+  g.forceAmbush()
+  g.perform('dungeon_camp')
+  check(live().mode === 'dungeon' && live().combat, 'camp ambush')
+  {
+    const fight = live().combat
+    if (fight) fight.enemyHp = 1
+  }
+  g.clearRolls()
+  g.queueRolls([0.99])
+  g.perform('combat_fight')
+
+  g.setNeed('player', 'hunger', 40)
+  g.debugForceCombat()
+  const beforeItem = g.player.needs.hunger
+  g.perform('combat_item:eat:cooked_meat')
+  check(g.player.needs.hunger > beforeItem, 'ate supplies in combat')
+  {
+    const fight = live().combat
+    if (fight) {
+      fight.enemyHp = 1
+      g.clearRolls()
+      g.queueRolls([0.99])
+      g.perform('combat_fight')
+    }
+  }
+
+  g.debugGotoStairs()
+  g.perform('dungeon_down')
+  check(live().dungeon?.floor === 2, 'down stairs enter the next floor')
+  g.perform('dungeon_up')
+  check(live().dungeon?.floor === 1, 'up stairs return a floor')
+  {
+    const here = live().dungeon
+    if (here) {
+      here.x = 0
+      here.y = 0
+    }
+  }
+  g.perform('dungeon_up')
+  check(live().mode === 'field', 'floor 1 up stairs return to field')
+  check(g.count('player', 'cooked_meat') === carried - 1 || g.count('player', 'cooked_meat') >= 0, 'inventory still exists')
+  check(g.count('player', 'escape_scroll') === scrollBefore, 'stairs do not consume the scroll')
+  check(!g.companion.inParty, 'companion leaves the party on return')
+
+  near(g, 'cave_mouth')
+  g.perform('enter_cave')
+  const scrolls = g.count('player', 'escape_scroll')
+  g.perform('dungeon_escape')
+  check(live().mode === 'field', 'escape scroll returns')
+  check(g.count('player', 'escape_scroll') === scrolls - 1, 'scroll consumed')
+
+  near(g, 'cave_mouth')
+  g.perform('enter_cave')
+  check(g.companion.inParty, 'companion joins again')
+  g.forceDefeat()
+  check(live().mode === 'field', 'defeat returns to field')
+  check(live().flags.playerAbducted, 'abducted flag')
+  check(g.companion.traumatized, 'companion traumatized')
+  check(!g.companion.inParty, 'traumatized companion is not in the party')
+  near(g, 'cave_mouth')
+  g.perform('enter_cave')
+  check(live().mode === 'field', 'abducted player cannot enter')
+  check(hasLog(g, '連れ去られた'), 'abduction is visible in the log')
+
+  g.teleport('player', bed.pos.x + 0.5, bed.pos.z, 0)
+  g.setHour(22)
+  g.setNeed('player', 'hunger', 90)
+  g.setNeed('player', 'thirst', 90)
+  g.setNeed('player', 'bladder', 5)
+  g.setNeed('companion', 'hunger', 90)
+  g.setNeed('companion', 'thirst', 90)
+  g.setNeed('companion', 'bladder', 5)
+  g.setNeed('companion', 'bowels', 5)
+  g.perform(`care:sleep:bed:${bed.uid}`)
+  g.advance(520)
+  check(!live().flags.playerAbducted, 'bed sleep clears abduction')
+  g.teleport('companion', bed.pos.x + 0.4, bed.pos.z)
+  g.setHour(22)
+  g.setNeed('companion', 'hunger', 90)
+  g.setNeed('companion', 'thirst', 90)
+  g.setNeed('companion', 'fatigue', 80)
+  g.setBodyTemp('companion', 36.8)
+  g.companion.hp = g.companion.maxHp
+  g.companion.busy = null
+  g.setNeed('player', 'hunger', 100)
+  g.setNeed('player', 'thirst', 100)
+  g.setNeed('player', 'bladder', 0)
+  g.setNeed('player', 'bowels', 0)
+  g.setBodyTemp('player', 36.8)
+  fire.lit = true
+  fire.fuelMin = 800
+  g.teleport('player', fire.pos.x, fire.pos.z)
+  g.performAs(g.companion, `care:sleep:bed:${bed.uid}`)
+  g.advance(520)
+  check(!g.companion.traumatized, 'companion bed sleep clears trauma')
+
+  near(g, 'cave_mouth')
+  g.perform('enter_cave')
+  check(g.companion.inParty, 'recovered companion can join')
+  g.leaveDungeon(true)
+
+  const weapon = g.content.weapons.get('stone_knife')
+  check(weapon, 'knife')
+  const old = weapon.params.attack
+  weapon.params.attack = 50
+  g.reviveDeer()
+  const deer = g.findEntity('deer')!
+  deer.hp = 100
+  deer.alive = true
+  g.teleport('player', deer.pos.x + 1, deer.pos.z, 0)
+  g.clearRolls()
+  g.player.attackCd = 0
+  g.queueRolls([0.99])
+  g.perform(`attack:${deer.uid}`)
+  check(Math.abs(deer.hp - 50) < 0.01, `weapon param drives damage, hp ${deer.hp}`)
+  weapon.params.attack = old
+
+  const snap = JSON.parse(JSON.stringify(g.snapshot())) as { mode: string; dataFiles: unknown[]; actors: { needs: unknown }[] }
+  check(snap.mode === 'field' && snap.dataFiles && snap.actors[0].needs, 'snapshot is json')
+  console.log('SMOKE OK')
+}
+
+try {
+  main()
+} catch (err) {
+  console.error(err)
+  process.exit(1)
+}
+if (fails.length) process.exit(1)

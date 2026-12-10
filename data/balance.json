@@ -1,0 +1,57 @@
+{
+  "format": "tuning",
+  "formatVersion": 1,
+  "records": [
+    {
+      "id": "tune_time",
+      "name": "時間",
+      "category": "time",
+      "flavor": "1倍速で、ゲーム内1分が実時間1秒。倍率は世界の進みにだけ掛かる。",
+      "params": {
+        "gameMinutesPerRealSecondAt1x": 1,
+        "defaultTimeScale": 8,
+        "startHour": 8,
+        "startDay": 1
+      }
+    },
+    {
+      "id": "tune_field",
+      "name": "フィールド",
+      "category": "field",
+      "flavor": "操作距離と、ニーズをログに出す刻み。",
+      "params": {
+        "interactRange": 2.6,
+        "waterRange": 4.5,
+        "worldClamp": 18,
+        "arriveDistance": 1.5,
+        "logNeedBucket": 10
+      }
+    },
+    {
+      "id": "tune_combat",
+      "name": "戦闘",
+      "category": "combat",
+      "flavor": "狩りの一撃も、洞窟の戦闘も、同じ命中式を使う。",
+      "params": {
+        "hitDie": 20,
+        "hitThreshold": 10,
+        "defendBonus": 4,
+        "minDamage": 1
+      }
+    },
+    {
+      "id": "tune_penalty",
+      "name": "敗北",
+      "category": "penalty",
+      "flavor": "倒れてもセッションは終わらない。フラグと低下した状態で拠点に戻る。",
+      "params": {
+        "abductedMoveMul": 0.7,
+        "reviveHpRatio": 0.4,
+        "reviveNeedFloor": 35,
+        "reviveFatigueMax": 40,
+        "reviveUrgeMax": 20,
+        "reviveBodyTemp": 36.2
+      }
+    }
+  ]
+}

@@ -1,0 +1,227 @@
+import type { Game } from '../sim/game'
+import { needRecords } from '../sim/needs'
+
+const EDGE_JA: Record<string, string> = { n: '北', e: '東', s: '南', w: '西' }
+
+export class Overlay {
+  private hudKey = ''
+  private epoch = -1
+  private logCount = -1
+
+  constructor(private game: Game) {}
+
+  update() {
+    const game = this.game
+    const clock = game.clock()
+    const weapon = game.content.weapons.get(game.player.equipment.weapon)
+    const armor = game.content.armor.get(game.player.equipment.armor)
+    const top = document.getElementById('topbar')
+    if (top) {
+      top.innerHTML = `<b>${clock.label}</b>　気温 ${clock.ambient.toFixed(1)}℃　${game.state.mode === 'dungeon' ? 'ダンジョン' : 'フィールド'}<br>`
+        + `HP ${game.player.hp.toFixed(0)}/${game.player.maxHp}　${weapon?.name ?? '素手'} / ${armor?.name ?? 'なし'}<br>`
+        + `<span class="hint">${esc(flavorLine(game))}</span>`
+    }
+    const banner = document.getElementById('banner')
+    if (banner) {
+      const lines: string[] = []
+      if (game.state.flags.playerAbducted) lines.push('連れ去られた — ベッドで眠ると回復')
+      for (const c of game.companions) if (c.traumatized) lines.push(`${c.name}はトラウマ — 拠点から出られない`)
+      banner.textContent = lines.join(' / ')
+    }
+    this.updateHud()
+    if (this.epoch !== game.state.epoch || !document.getElementById('log')) this.buildDebug()
+    this.refreshDebug()
+  }
+
+  private updateHud() {
+    const actions = this.game.getActions()
+    const key = `${this.game.state.mode}|${this.game.state.buildMode}|${this.game.state.buildEdge}|${actions.map((a) => a.id + (a.primary ? '*' : '')).join('|')}`
+    const hud = document.getElementById('hud')
+    if (!hud || key === this.hudKey) return
+    this.hudKey = key
+    const buttons = actions.map((a) => `<button data-act="${esc(a.id)}">${esc(a.label)}${a.primary ? ' [E]' : ''}</button>`).join('')
+    const edges = ['n', 'e', 's', 'w'].map((e) => `<button data-edge="${e}">壁${EDGE_JA[e]}</button>`).join('')
+    hud.innerHTML = `<div class="panel"><div class="hint">${this.game.state.mode === 'dungeon'
+      ? 'ダンジョン: W前進 A左 D右 S後退 C休憩　戦闘: F戦う X防御 V逃走'
+      : 'フィールド: WASD移動　ドラッグで視点　E操作 F攻撃 B建築 R飲む G食べる'}</div><div class="row">${buttons}</div>`
+      + (this.game.state.buildMode ? `<div class="row">${edges}</div>` : '')
+      + `</div>`
+    hud.querySelectorAll('button[data-act]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.game.perform((btn as HTMLButtonElement).dataset.act ?? '')
+        this.hudKey = ''
+      })
+    })
+    hud.querySelectorAll('button[data-edge]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const edge = (btn as HTMLButtonElement).dataset.edge
+        if (edge === 'n' || edge === 'e' || edge === 's' || edge === 'w') this.game.setBuildEdge(edge)
+        this.hudKey = ''
+      })
+    })
+  }
+
+  private buildDebug() {
+    const root = document.getElementById('debug')
+    if (!root) return
+    this.epoch = this.game.state.epoch
+    this.logCount = -1
+    const needs = needRecords(this.game.content)
+    const sliders = (id: string) => needs.map((n) => {
+      const min = Number(n.params.min)
+      const max = Number(n.params.max)
+      return `<label class="slider">${esc(n.name)}<input data-need="${id}:${n.id}" type="range" min="${min}" max="${max}" step="1" value="0"><span data-nv="${id}:${n.id}">0</span></label>`
+    }).join('')
+    const files = this.game.content.files.map((f) => `${f.name} ${f.format} v${f.version}×${f.count}`).join('<br>')
+    root.innerHTML = `<h2>モニター</h2><span class="ok">データ検証 OK</span><br>${files}`
+      + `<h2>時間 / モード</h2><div id="dyn-status"></div>`
+      + `<label class="slider">倍率<input data-scale type="range" min="0" max="120" step="1" value="${this.game.state.timeScale}"><span data-scale-n></span></label>`
+      + `<div class="row"><button data-cmd="pause">停止</button><button data-cmd="h6">朝</button><button data-cmd="h12">昼</button><button data-cmd="h22">夜</button></div>`
+      + `<h2>フラグ</h2><div id="dyn-flags"></div>`
+      + `<h2>プレイヤー</h2><div id="dyn-player"></div>${sliders('player')}`
+      + `<label class="slider">体温<input data-temp="player" type="range" min="28" max="42" step="0.1" value="36"><span data-tv="player"></span></label>`
+      + `<h2>仲間</h2><div id="dyn-companion"></div>${sliders('companion')}`
+      + `<label class="slider">体温<input data-temp="companion" type="range" min="28" max="42" step="0.1" value="36"><span data-tv="companion"></span></label>`
+      + `<h2>エンティティ</h2><div class="ent" id="dyn-ent"></div>`
+      + `<h2>荷物 / ダンジョン</h2><div id="dyn-extra"></div>`
+      + `<h2>操作</h2><div class="row">`
+      + `<button data-cmd="json">状態JSON</button><button data-cmd="reset">リセット</button><button data-cmd="deer">鹿を復活</button>`
+      + `<button data-cmd="ambush">強制奇襲</button><button data-cmd="defeat">強制敗北</button></div>`
+      + `<h2>ログ</h2><div id="log"></div>`
+    root.querySelectorAll('input[data-need]').forEach((el) => {
+      el.addEventListener('input', () => {
+        const [id, need] = ((el as HTMLInputElement).dataset.need ?? '').split(':')
+        this.game.setNeed(id, need, Number((el as HTMLInputElement).value))
+      })
+    })
+    root.querySelectorAll('input[data-temp]').forEach((el) => {
+      el.addEventListener('input', () => {
+        this.game.setBodyTemp((el as HTMLInputElement).dataset.temp ?? '', Number((el as HTMLInputElement).value))
+      })
+    })
+    root.querySelector('input[data-scale]')?.addEventListener('input', (ev) => {
+      this.game.setTimeScale(Number((ev.target as HTMLInputElement).value))
+    })
+    root.querySelectorAll('button[data-cmd]').forEach((btn) => {
+      btn.addEventListener('click', () => this.command((btn as HTMLButtonElement).dataset.cmd ?? ''))
+    })
+  }
+
+  private refreshDebug() {
+    const game = this.game
+    const snap = game.snapshot()
+    const status = document.getElementById('dyn-status')
+    if (status) {
+      const d = snap.dungeon
+      status.textContent = d
+        ? `${snap.clock.label}　${d.floor}階 ティア${d.tier}　地形:${d.landscapeName}　seed ${snap.seed}`
+        : `${snap.clock.label}　${snap.mode}　seed ${snap.seed}`
+    }
+    const scaleN = document.querySelector('[data-scale-n]')
+    if (scaleN) scaleN.textContent = String(snap.timeScale)
+    const scale = document.querySelector('input[data-scale]') as HTMLInputElement | null
+    if (scale && document.activeElement !== scale) scale.value = String(snap.timeScale)
+    const flags = document.getElementById('dyn-flags')
+    if (flags) flags.textContent = `拉致 ${snap.flags.playerAbducted ? 'YES' : 'no'}　トラウマ ${snap.flags.traumatized.join(',') || 'no'}`
+    for (const id of ['player', 'companion']) {
+      const actor = snap.actors.find((a) => a.id === id)
+      const host = document.getElementById(`dyn-${id}`)
+      if (!actor || !host) continue
+      const inv = actor.inventory.map((s) => `${game.itemName(s.id)}x${s.n}`).join(', ') || 'なし'
+      const water = Object.entries(actor.water.contentsMl).filter(([, ml]) => ml > 0).map(([k, ml]) => `${game.itemName(k)}${ml}ml`).join(', ') || '空'
+      const deb = actor.debuffs.map((d) => d.name).join(', ') || 'なし'
+      host.innerHTML = `HP ${actor.hp}/${actor.maxHp}　体温 ${actor.bodyTemp}（体感 ${actor.perceivedTemp}）　検知x${actor.detectionMul}<br>`
+        + `装備 ${esc(actor.equipment.weaponName)} 攻${actor.equipment.attack} / ${esc(actor.equipment.armorName)} 防${actor.equipment.defense}<br>`
+        + `AI ${esc(actor.aiGoal || '-')} ${actor.busy ? '作業:' + esc(actor.busy) : ''} ${actor.traumatized ? 'トラウマ' : ''} ${actor.inParty ? '同行' : ''}<br>`
+        + `デバフ ${esc(deb)}<br>所持 ${esc(inv)}<br>水 ${esc(water)}`
+      for (const [need, value] of Object.entries(actor.needs)) {
+        const input = document.querySelector(`input[data-need="${id}:${need}"]`) as HTMLInputElement | null
+        const label = document.querySelector(`[data-nv="${id}:${need}"]`)
+        if (label) label.textContent = String(value)
+        if (input && document.activeElement !== input) input.value = String(value)
+      }
+      const temp = document.querySelector(`input[data-temp="${id}"]`) as HTMLInputElement | null
+      const tv = document.querySelector(`[data-tv="${id}"]`)
+      if (tv) tv.textContent = String(actor.bodyTemp)
+      if (temp && document.activeElement !== temp) temp.value = String(actor.bodyTemp)
+    }
+    const ent = document.getElementById('dyn-ent')
+    if (ent) {
+      ent.innerHTML = snap.entities.map((e) => `${esc(e.name)} ${e.alive ? '' : '死 '}${e.maxCharges ? `残${e.charges}/${e.maxCharges} ` : ''}${e.lit ? `燃${e.fuelMin}分 ` : ''}${e.gx != null ? `(${e.gx},${e.gz}${e.edge ?? ''})` : ''}`).join('<br>')
+    }
+    const extra = document.getElementById('dyn-extra')
+    if (extra) {
+      const stash = snap.stash.map((s) => `${game.itemName(s.id)}x${s.n}`).join(', ') || '空'
+      const dung = snap.dungeon
+        ? `${snap.dungeon.floor}階 ティア${snap.dungeon.tier}（揺れ${snap.dungeon.jitter}） 地形:${snap.dungeon.landscapeName}\n候補 ${snap.dungeon.eligible.map((m) => `${m.name} HP${m.hp}/攻${m.attack}`).join('、') || 'なし'}\n未解禁 ${snap.dungeon.locked.map((m) => `${m.name}≥T${m.tierMin}`).join('、') || 'なし'}\n${snap.dungeon.dir} (${snap.dungeon.x},${snap.dungeon.y}) ${snap.dungeon.phase}\n${snap.dungeon.map.join('\n')}`
+        : '（フィールド）'
+      const combat = snap.combat ? `\n戦闘 ${snap.combat.enemyName} HP ${snap.combat.enemyHp}/${snap.combat.enemyMax} 攻${snap.combat.enemyAttack} 防${snap.combat.enemyDefense}` : ''
+      extra.innerHTML = `荷物: ${esc(stash)}<pre>${esc(dung + combat)}</pre>`
+    }
+    const pause = document.querySelector('button[data-cmd="pause"]')
+    if (pause) pause.textContent = snap.paused ? '再開' : '停止'
+    this.fillLog()
+  }
+
+  private fillLog() {
+    const log = document.getElementById('log')
+    if (!log) return
+    const lines = this.game.state.log
+    if (lines.length === this.logCount && log.childElementCount > 0) return
+    const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 24
+    log.innerHTML = lines.slice(-120).map((l) => `<div class="log-line k-${esc(l.kind)}">${esc(this.game.clockLabel(l.timeMin))} ${esc(l.kind)}: ${esc(l.msg)}</div>`).join('')
+    if (atBottom || this.logCount < 0) log.scrollTop = log.scrollHeight
+    this.logCount = lines.length
+  }
+
+  private command(cmd: string) {
+    const game = this.game
+    if (cmd === 'json') download(game)
+    else if (cmd === 'reset') game.reset()
+    else if (cmd === 'deer') game.reviveDeer()
+    else if (cmd === 'ambush') game.forceAmbush()
+    else if (cmd === 'defeat') game.forceDefeat()
+    else if (cmd === 'pause') game.setPaused(!game.state.paused)
+    else if (cmd === 'h6') game.setHour(6)
+    else if (cmd === 'h12') game.setHour(12)
+    else if (cmd === 'h22') game.setHour(22)
+  }
+}
+
+function flavorLine(game: Game): string {
+  if (game.state.mode === 'dungeon' && game.state.dungeon) {
+    const d = game.state.dungeon
+    const land = game.content.landscapes.get(d.landscapeId)
+    const foe = game.state.combat ? ` / ${game.state.combat.enemyName}` : ''
+    return `${d.floor}階 ティア${d.tier} ${d.landscapeName}${foe}: ${land?.flavor ?? ''}`
+  }
+  let best = ''
+  let bd = 4
+  const p = game.player.pos
+  for (const ent of game.state.entities) {
+    const d = Math.hypot(ent.pos.x - p.x, ent.pos.z - p.z)
+    if (d > bd) continue
+    const rec = ent.source === 'building'
+      ? game.content.buildings.get(ent.defId)
+      : ent.source === 'chara'
+        ? game.content.charas.get(ent.defId)
+        : game.content.objects.get(ent.defId)
+    if (!rec) continue
+    bd = d
+    best = `${rec.name}: ${rec.flavor}`
+  }
+  return best
+}
+
+function esc(s: string): string {
+  return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] ?? c))
+}
+
+export function download(game: Game) {
+  const blob = new Blob([JSON.stringify(game.snapshot(), null, 2)], { type: 'application/json' })
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = 'game-state.json'
+  a.click()
+  URL.revokeObjectURL(a.href)
+}

@@ -1,0 +1,28 @@
+{
+  "format": "chara",
+  "formatVersion": 1,
+  "records": [
+    {
+      "id": "player",
+      "name": "プレイヤー",
+      "category": "avatar",
+      "flavor": "この土地で生き延び、洞窟の奥から戻ってくる人。",
+      "params": {
+        "hp": 30,
+        "speed": 4.5,
+        "shape": "capsule",
+        "color": "#3a7bd5",
+        "ai": "player",
+        "hostile": false,
+        "huntable": false,
+        "bodyTemp": 36.6,
+        "equipment": { "weapon": "stone_knife", "armor": "traveler_clothes" },
+        "inventory": [
+          { "id": "waterskin", "n": 1 },
+          { "id": "escape_scroll", "n": 1 }
+        ],
+        "water": { "tool": "waterskin", "contentsMl": {} }
+      }
+    }
+  ]
+}

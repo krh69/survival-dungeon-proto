@@ -1,0 +1,104 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "formatVersion", "records"],
+  "properties": {
+    "format": { "const": "consumable" },
+    "formatVersion": { "const": 1 },
+    "records": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/record" } }
+  },
+  "$defs": {
+    "use": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "effect": { "enum": ["escape_dungeon"] },
+        "hunger": { "type": "number" },
+        "thirst": { "type": "number" },
+        "fatigue": { "type": "number" },
+        "cleanliness": { "type": "number" },
+        "bladder": { "type": "number" },
+        "bowels": { "type": "number" }
+      }
+    },
+    "record": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "category", "flavor", "params"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+        "name": { "type": "string", "minLength": 1 },
+        "category": { "type": "string", "enum": ["material", "food", "liquid", "scroll"] },
+        "flavor": { "type": "string", "minLength": 1 },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "params": { "type": "object" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "category": { "const": "material" } }, "required": ["category"] },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": true,
+                "required": ["stackMax"],
+                "properties": { "stackMax": { "type": "number", "minimum": 1 } }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "category": { "const": "food" } }, "required": ["category"] },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": true,
+                "required": ["stackMax", "use"],
+                "properties": {
+                  "stackMax": { "type": "number", "minimum": 1 },
+                  "use": { "$ref": "#/$defs/use" }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "category": { "const": "scroll" } }, "required": ["category"] },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": true,
+                "required": ["stackMax", "use"],
+                "properties": {
+                  "stackMax": { "type": "number", "minimum": 1 },
+                  "use": { "$ref": "#/$defs/use" }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "category": { "const": "liquid" } }, "required": ["category"] },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": true,
+                "required": ["drinkable"],
+                "properties": {
+                  "drinkable": { "type": "boolean" },
+                  "boilTo": { "type": "string" },
+                  "sipMl": { "type": "number", "exclusiveMinimum": 0 },
+                  "use": { "$ref": "#/$defs/use" }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

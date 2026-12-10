@@ -1,0 +1,31 @@
+{
+  "format": "recipe",
+  "formatVersion": 1,
+  "records": [
+    {
+      "id": "cook_meat",
+      "name": "肉を焼く",
+      "category": "cook",
+      "flavor": "生肉を焚火で焼肉にする。",
+      "params": {
+        "stationFunction": "cook",
+        "minutes": 8,
+        "requireLit": true,
+        "input": [{ "id": "raw_meat", "n": 1 }],
+        "output": [{ "id": "cooked_meat", "n": 1 }]
+      }
+    },
+    {
+      "id": "boil_water",
+      "name": "水を沸かす",
+      "category": "process_liquid",
+      "flavor": "容器の汚水をすべて清水にする。",
+      "params": {
+        "stationFunction": "boil",
+        "minutes": 8,
+        "requireLit": true,
+        "liquid": { "from": "dirty_water", "to": "clean_water", "all": true }
+      }
+    }
+  ]
+}

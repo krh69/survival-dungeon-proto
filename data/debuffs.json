@@ -1,0 +1,66 @@
+{
+  "format": "debuff",
+  "formatVersion": 1,
+  "records": [
+    {
+      "id": "starving",
+      "name": "飢餓",
+      "category": "condition",
+      "flavor": "腹が空きすぎて、体力が削れる。",
+      "params": {
+        "when": { "needBelow": { "need": "hunger", "value": 15 } },
+        "effects": { "hpPerHour": -4 }
+      }
+    },
+    {
+      "id": "dehydrated",
+      "name": "脱水",
+      "category": "condition",
+      "flavor": "喉が渇きすぎて、体力が削れる。",
+      "params": {
+        "when": { "needBelow": { "need": "thirst", "value": 15 } },
+        "effects": { "hpPerHour": -5 }
+      }
+    },
+    {
+      "id": "exhausted",
+      "name": "過労",
+      "category": "condition",
+      "flavor": "疲れが動きを鈍くする。",
+      "params": {
+        "when": { "needAbove": { "need": "fatigue", "value": 85 } },
+        "effects": { "moveMul": 0.6 }
+      }
+    },
+    {
+      "id": "smelly",
+      "name": "体臭",
+      "category": "condition",
+      "flavor": "清潔が低い。ダンジョンで敵に気づかれやすい。",
+      "params": {
+        "when": { "needBelow": { "need": "cleanliness", "value": 30 } },
+        "effects": { "detectionMul": 2 }
+      }
+    },
+    {
+      "id": "hypothermia",
+      "name": "低体温",
+      "category": "condition",
+      "flavor": "体温が低い。火に当たらないと体力が削れる。",
+      "params": {
+        "when": { "bodyTempBelow": 35 },
+        "effects": { "hpPerHour": -3 }
+      }
+    },
+    {
+      "id": "soiled",
+      "name": "汚損",
+      "category": "timed",
+      "flavor": "粗相や野排泄で汚れが付いている。気づかれやすい。",
+      "params": {
+        "defaultMinutes": 60,
+        "effects": { "detectionMul": 1.5 }
+      }
+    }
+  ]
+}

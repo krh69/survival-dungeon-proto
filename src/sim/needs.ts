@@ -1,0 +1,245 @@
+import { pBool, pNum, pObj } from '../data/params'
+import type { Content, Rec } from '../data/types'
+import type { Game } from './game'
+import type { Actor } from './types'
+
+export function clamp(n: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, n))
+}
+
+export function needRecords(content: Content): Rec[] {
+  return [...content.needs.values()].filter((n) => n.category === 'need')
+}
+
+export function temperatureRec(content: Content): Rec {
+  const t = [...content.needs.values()].find((n) => n.category === 'temperature')
+  if (!t) throw new Error('[DATA] temperature がありません')
+  return t
+}
+
+export function tuningRec(content: Content, category: string): Rec {
+  const t = content.tuning.get(category)
+  if (!t) throw new Error(`[DATA] tuning ${category} がありません`)
+  return t
+}
+
+export function findCare(content: Content, category: string, mode: string): Rec | undefined {
+  return content.care.find((c) => c.category === category && c.params.mode === mode)
+}
+
+export function hourOf(timeMin: number): number {
+  const tod = ((timeMin % 1440) + 1440) % 1440
+  return Math.floor(tod / 60)
+}
+
+export function isNight(game: Game): boolean {
+  const t = temperatureRec(game.content)
+  const h = hourOf(game.state.timeMin)
+  return h >= pNum(t, 'nightStartHour') || h < pNum(t, 'dayStartHour')
+}
+
+export function minutesUntil(timeMin: number, hour: number): number {
+  const tod = ((timeMin % 1440) + 1440) % 1440
+  let d = hour * 60 - tod
+  if (d <= 1) d += 1440
+  return d
+}
+
+export function ambientTemp(game: Game): number {
+  const t = temperatureRec(game.content)
+  const tod = ((game.state.timeMin % 1440) + 1440) % 1440
+  const h = tod / 60
+  const dayStart = pNum(t, 'dayStartHour')
+  const nightStart = pNum(t, 'nightStartHour')
+  if (h >= dayStart && h < nightStart) {
+    const u = (h - dayStart) / (nightStart - dayStart)
+    return pNum(t, 'ambientNight') + (pNum(t, 'ambientDay') - pNum(t, 'ambientNight')) * Math.sin(u * Math.PI)
+  }
+  return pNum(t, 'ambientNight')
+}
+
+export function perceivedTemp(game: Game, actor: Actor): number {
+  let bonus = 0
+  for (const e of game.state.entities) {
+    if (!e.lit || e.source !== 'building') continue
+    const b = game.content.buildings.get(e.defId)
+    if (!b) continue
+    const fns = b.params.functions
+    if (!Array.isArray(fns) || !fns.includes('heat')) continue
+    const dx = actor.pos.x - e.pos.x
+    const dz = actor.pos.z - e.pos.z
+    if (Math.hypot(dx, dz) <= pNum(b, 'heatRange')) bonus = Math.max(bonus, pNum(b, 'heatBonus'))
+  }
+  let cold = 0
+  if (actor.equipment.armor) {
+    const armor = game.content.armor.get(actor.equipment.armor)
+    if (armor) cold = pNum(armor, 'coldResist')
+  }
+  return ambientTemp(game) + bonus + cold
+}
+
+function targetBody(game: Game, perceived: number): number {
+  const t = temperatureRec(game.content)
+  const comfortA = pNum(t, 'comfortAmbient')
+  const comfortB = pNum(t, 'comfortBody')
+  if (perceived >= comfortA) return comfortB
+  return comfortB - (comfortA - perceived) * pNum(t, 'coldSlope')
+}
+
+export function changeNeed(game: Game, actor: Actor, id: string, value: number, mode: 'add' | 'set', reason: string) {
+  const rec = game.content.needs.get(id)
+  if (!rec || rec.category !== 'need') return
+  const before = actor.needs[id] ?? pNum(rec, 'initial')
+  const next = clamp(mode === 'set' ? value : before + value, pNum(rec, 'min'), pNum(rec, 'max'))
+  actor.needs[id] = next
+  if (Math.abs(next - before) > 0.01) {
+    game.log('need', `${actor.name} ${rec.name} ${before.toFixed(0)}→${next.toFixed(0)}（${reason}）`)
+  }
+}
+
+export function applyDebuff(game: Game, actor: Actor, id: string) {
+  const rec = game.content.debuffs.get(id)
+  if (!rec) {
+    game.log('system', `未知のデバフ ${id}`)
+    return
+  }
+  const mins = rec.category === 'timed' ? pNum(rec, 'defaultMinutes') : null
+  const existing = actor.debuffs.find((d) => d.id === id)
+  if (existing) {
+    if (mins != null) existing.remainingMin = mins
+    return
+  }
+  actor.debuffs.push({ id, name: rec.name, remainingMin: mins })
+  game.log('debuff', `デバフ付与 ${actor.name}: ${rec.name}（${rec.flavor}）`)
+  recomputeMuls(game, actor)
+}
+
+function recomputeMuls(game: Game, actor: Actor) {
+  actor.detectionMul = 1
+  actor.moveMul = 1
+  for (const d of actor.debuffs) {
+    const rec = game.content.debuffs.get(d.id)
+    const effects = rec?.params.effects
+    if (!effects || typeof effects !== 'object') continue
+    const e = effects as Record<string, unknown>
+    if (typeof e.detectionMul === 'number') actor.detectionMul *= e.detectionMul
+    if (typeof e.moveMul === 'number') actor.moveMul *= e.moveMul
+  }
+}
+
+function whenMatches(actor: Actor, rec: Rec): boolean {
+  const when = pObj(rec, 'when')
+  const below = when.needBelow as { need?: string; value?: number } | undefined
+  if (below && typeof below.need === 'string' && typeof below.value === 'number') {
+    if (!((actor.needs[below.need] ?? 0) < below.value)) return false
+  }
+  const above = when.needAbove as { need?: string; value?: number } | undefined
+  if (above && typeof above.need === 'string' && typeof above.value === 'number') {
+    if (!((actor.needs[above.need] ?? 0) > above.value)) return false
+  }
+  if (typeof when.bodyTempBelow === 'number' && !(actor.bodyTemp < when.bodyTempBelow)) return false
+  if (typeof when.bodyTempAbove === 'number' && !(actor.bodyTemp > when.bodyTempAbove)) return false
+  return true
+}
+
+export function syncDebuffs(game: Game, actor: Actor, dmins: number) {
+  for (const d of [...actor.debuffs]) {
+    if (d.remainingMin == null) continue
+    d.remainingMin -= dmins
+    if (d.remainingMin <= 0) {
+      actor.debuffs = actor.debuffs.filter((x) => x !== d)
+      game.log('debuff', `デバフ解除 ${actor.name}: ${d.name}`)
+    }
+  }
+  for (const rec of game.content.debuffs.values()) {
+    if (rec.category !== 'condition') continue
+    const on = whenMatches(actor, rec)
+    const has = actor.debuffs.some((d) => d.id === rec.id)
+    if (on && !has) {
+      actor.debuffs.push({ id: rec.id, name: rec.name, remainingMin: null })
+      game.log('debuff', `デバフ付与 ${actor.name}: ${rec.name}（${rec.flavor}）`)
+    } else if (!on && has) {
+      actor.debuffs = actor.debuffs.filter((d) => d.id !== rec.id)
+      game.log('debuff', `デバフ解除 ${actor.name}: ${rec.name}`)
+    }
+  }
+  recomputeMuls(game, actor)
+}
+
+export function applyOverflow(game: Game, actor: Actor, rec: Rec) {
+  const o = pObj(rec, 'overflow')
+  if (typeof o.set === 'number') actor.needs[rec.id] = clamp(o.set, pNum(rec, 'min'), pNum(rec, 'max'))
+  if (typeof o.log === 'string') game.log('need', `${actor.name}: ${o.log}`)
+  if (typeof o.cleanlinessAdd === 'number') changeNeed(game, actor, 'cleanliness', o.cleanlinessAdd, 'add', rec.name)
+  if (typeof o.applyDebuff === 'string') applyDebuff(game, actor, o.applyDebuff)
+}
+
+export function driftActor(game: Game, actor: Actor, dmins: number) {
+  const bucket = pNum(tuningRec(game.content, 'field'), 'logNeedBucket')
+  const sleeping = actor.busy?.kind === 'care' && actor.busy.payload.category === 'sleep'
+  for (const rec of needRecords(game.content)) {
+    if (rec.id === 'fatigue' && sleeping) continue
+    const before = actor.needs[rec.id] ?? pNum(rec, 'initial')
+    const next = clamp(before + (pNum(rec, 'perGameHour') * dmins) / 60, pNum(rec, 'min'), pNum(rec, 'max'))
+    actor.needs[rec.id] = next
+    if (Math.floor(before / bucket) !== Math.floor(next / bucket)) {
+      game.log('need', `${actor.name} ${rec.name} ${before.toFixed(0)}→${next.toFixed(0)}`)
+    }
+    if (next >= pNum(rec, 'max') - 1e-6 && rec.params.overflow) applyOverflow(game, actor, rec)
+  }
+  const perceived = perceivedTemp(game, actor)
+  const target = targetBody(game, perceived)
+  const factor = Math.min(1, pNum(temperatureRec(game.content), 'lerpPerHour') * (dmins / 60))
+  actor.bodyTemp += (target - actor.bodyTemp) * factor
+  syncDebuffs(game, actor, dmins)
+  let hpPer = 0
+  for (const d of actor.debuffs) {
+    const effects = game.content.debuffs.get(d.id)?.params.effects
+    if (effects && typeof effects === 'object' && typeof (effects as { hpPerHour?: unknown }).hpPerHour === 'number') {
+      hpPer += (effects as { hpPerHour: number }).hpPerHour
+    }
+  }
+  if (hpPer) actor.hp += (hpPer * dmins) / 60
+}
+
+export function collapseReason(game: Game, actor: Actor): string | null {
+  if (actor.hp <= 0) return 'hp'
+  for (const rec of needRecords(game.content)) {
+    if (typeof rec.params.collapseAt !== 'number') continue
+    const v = actor.needs[rec.id] ?? 0
+    if (pBool(rec, 'higherIsBetter') ? v <= rec.params.collapseAt : v >= rec.params.collapseAt) return rec.id
+  }
+  const temp = temperatureRec(game.content)
+  if (actor.bodyTemp <= pNum(temp, 'criticalLow')) return 'bodyTempLow'
+  if (actor.bodyTemp >= pNum(temp, 'criticalHigh')) return 'bodyTempHigh'
+  return null
+}
+
+export function applyCare(game: Game, actor: Actor, care: Rec) {
+  for (const rec of needRecords(game.content)) {
+    const set = care.params[`${rec.id}Set`]
+    const add = care.params[`${rec.id}Add`]
+    if (typeof set === 'number') changeNeed(game, actor, rec.id, set, 'set', care.name)
+    if (typeof add === 'number') changeNeed(game, actor, rec.id, add, 'add', care.name)
+  }
+  if (care.params.clearsAbducted === true && actor.category === 'avatar' && game.state.flags.playerAbducted) {
+    game.state.flags.playerAbducted = false
+    game.log('transition', `${actor.name}は休息で拉致状態から回復した`)
+  }
+  if (care.params.clearsTrauma === true && actor.traumatized) {
+    actor.traumatized = false
+    game.log('transition', `${actor.name}のトラウマが和らいだ`)
+  }
+  if (typeof care.params.applyDebuff === 'string') applyDebuff(game, actor, care.params.applyDebuff)
+  syncDebuffs(game, actor, 0)
+}
+
+export function applyUse(game: Game, actor: Actor, use: Record<string, unknown>, reason: string): string | null {
+  let effect: string | null = null
+  for (const [k, v] of Object.entries(use)) {
+    if (k === 'effect' && typeof v === 'string') effect = v
+    else if (typeof v === 'number') changeNeed(game, actor, k, v, 'add', reason)
+  }
+  syncDebuffs(game, actor, 0)
+  return effect
+}

@@ -1,0 +1,77 @@
+{
+  "format": "world",
+  "formatVersion": 1,
+  "meta": { "size": 40, "grid": 2 },
+  "records": [
+    {
+      "id": "place_player",
+      "name": "プレイヤーの開始",
+      "category": "place_chara",
+      "flavor": "拠点の真ん中。敗北するとここに戻される。",
+      "params": { "ref": "player", "pos": [0, 0, 0], "yaw": 0 }
+    },
+    {
+      "id": "place_companion",
+      "name": "仲間の開始",
+      "category": "place_chara",
+      "flavor": "プレイヤーのそば。トラウマを負うとこの位置に戻る。",
+      "params": { "ref": "companion", "pos": [2, 0, 1.2], "yaw": 0 }
+    },
+    {
+      "id": "place_deer",
+      "name": "鹿の出現",
+      "category": "place_chara",
+      "flavor": "近くを歩き回る一頭。",
+      "params": { "ref": "deer", "pos": [9, 0, 5], "yaw": 0 }
+    },
+    {
+      "id": "place_bush",
+      "name": "茂みの位置",
+      "category": "place_object",
+      "flavor": "ベリーの茂みが一株。",
+      "params": { "ref": "berry_bush", "pos": [-6, 0, 4], "yaw": 0 }
+    },
+    {
+      "id": "place_tree",
+      "name": "木の位置",
+      "category": "place_object",
+      "flavor": "木材用の木が一本。",
+      "params": { "ref": "tree", "pos": [-9, 0, -2], "yaw": 0 }
+    },
+    {
+      "id": "place_rock",
+      "name": "岩の位置",
+      "category": "place_object",
+      "flavor": "石材用の岩が一つ。",
+      "params": { "ref": "rock", "pos": [7, 0, -6], "yaw": 0 }
+    },
+    {
+      "id": "place_water",
+      "name": "水辺の位置",
+      "category": "place_object",
+      "flavor": "北の水際。",
+      "params": { "ref": "pond", "pos": [0, 0, 14], "yaw": 0 }
+    },
+    {
+      "id": "place_cave",
+      "name": "洞窟の位置",
+      "category": "place_object",
+      "flavor": "西の洞窟入口。",
+      "params": { "ref": "cave_mouth", "pos": [-13, 0, 7], "yaw": 0 }
+    },
+    {
+      "id": "place_stash",
+      "name": "荷物の位置",
+      "category": "place_object",
+      "flavor": "拠点の荷置き。",
+      "params": { "ref": "supply_stash", "pos": [3, 0, -4], "yaw": 0 }
+    },
+    {
+      "id": "place_farm",
+      "name": "畑の位置",
+      "category": "place_object",
+      "flavor": "未接続の畑。",
+      "params": { "ref": "farm_plot", "pos": [10, 0, 2], "yaw": 0 }
+    }
+  ]
+}

@@ -1,0 +1,88 @@
+{
+  "format": "building",
+  "formatVersion": 1,
+  "records": [
+    {
+      "id": "floor",
+      "name": "床",
+      "category": "floor",
+      "flavor": "グリッドに揃う床板。家具の下にも敷ける。",
+      "params": {
+        "cost": [{ "id": "wood", "n": 1 }],
+        "occupies": "floor",
+        "shape": "floor",
+        "color": "#8d6a45",
+        "functions": []
+      }
+    },
+    {
+      "id": "wall",
+      "name": "壁",
+      "category": "wall",
+      "flavor": "マスの辺にスナップする壁。向きは北東南西。",
+      "params": {
+        "cost": [{ "id": "wood", "n": 1 }],
+        "occupies": "edge",
+        "shape": "wall",
+        "color": "#c4b49a",
+        "functions": []
+      }
+    },
+    {
+      "id": "bed",
+      "name": "ベッド",
+      "category": "bed",
+      "flavor": "朝まで眠れる寝台。ここで眠ると拉致やトラウマが解ける。",
+      "params": {
+        "cost": [{ "id": "wood", "n": 3 }],
+        "occupies": "cell",
+        "shape": "bed",
+        "color": "#6d4a6a",
+        "functions": ["sleep"]
+      }
+    },
+    {
+      "id": "campfire",
+      "name": "焚火",
+      "category": "station",
+      "flavor": "石で囲んだ火。肉を焼き、水を沸かし、体を温める。",
+      "params": {
+        "cost": [{ "id": "wood", "n": 2 }, { "id": "stone", "n": 2 }],
+        "occupies": "cell",
+        "shape": "campfire",
+        "color": "#c45c26",
+        "functions": ["cook", "boil", "heat"],
+        "heatBonus": 12,
+        "heatRange": 4,
+        "fuelItem": "wood",
+        "fuelMinutesPerItem": 45
+      }
+    },
+    {
+      "id": "toilet_small",
+      "name": "小便器",
+      "category": "toilet_small",
+      "flavor": "尿意だけを完全に処理する設備。",
+      "params": {
+        "cost": [{ "id": "wood", "n": 2 }],
+        "occupies": "cell",
+        "shape": "toilet",
+        "color": "#7f9ea3",
+        "functions": ["relief_bladder"]
+      }
+    },
+    {
+      "id": "toilet_large",
+      "name": "大便器",
+      "category": "toilet_large",
+      "flavor": "便意だけを完全に処理する設備。",
+      "params": {
+        "cost": [{ "id": "wood", "n": 2 }],
+        "occupies": "cell",
+        "shape": "toilet",
+        "color": "#6e7f55",
+        "functions": ["relief_bowels"]
+      }
+    }
+  ]
+}

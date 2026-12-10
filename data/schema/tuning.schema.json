@@ -1,0 +1,103 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "formatVersion", "records"],
+  "properties": {
+    "format": { "const": "tuning" },
+    "formatVersion": { "const": 1 },
+    "records": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/record" } }
+  },
+  "$defs": {
+    "record": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "category", "flavor", "params"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+        "name": { "type": "string", "minLength": 1 },
+        "category": { "type": "string", "enum": ["time", "field", "combat", "penalty"] },
+        "flavor": { "type": "string", "minLength": 1 },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "params": { "type": "object" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "category": { "const": "time" } }, "required": ["category"] },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": true,
+                "required": ["gameMinutesPerRealSecondAt1x", "defaultTimeScale", "startHour", "startDay"],
+                "properties": {
+                  "gameMinutesPerRealSecondAt1x": { "type": "number", "exclusiveMinimum": 0 },
+                  "defaultTimeScale": { "type": "number", "minimum": 0 },
+                  "startHour": { "type": "number", "minimum": 0, "maximum": 24 },
+                  "startDay": { "type": "integer", "minimum": 1 }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "category": { "const": "field" } }, "required": ["category"] },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": true,
+                "required": ["interactRange", "waterRange", "worldClamp", "arriveDistance", "logNeedBucket"],
+                "properties": {
+                  "interactRange": { "type": "number", "exclusiveMinimum": 0 },
+                  "waterRange": { "type": "number", "exclusiveMinimum": 0 },
+                  "worldClamp": { "type": "number", "exclusiveMinimum": 0 },
+                  "arriveDistance": { "type": "number", "minimum": 0 },
+                  "logNeedBucket": { "type": "number", "exclusiveMinimum": 0 }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "category": { "const": "combat" } }, "required": ["category"] },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": true,
+                "required": ["hitDie", "hitThreshold", "defendBonus", "minDamage"],
+                "properties": {
+                  "hitDie": { "type": "integer", "minimum": 2 },
+                  "hitThreshold": { "type": "number" },
+                  "defendBonus": { "type": "number" },
+                  "minDamage": { "type": "number", "minimum": 0 }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "category": { "const": "penalty" } }, "required": ["category"] },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": true,
+                "required": ["abductedMoveMul", "reviveHpRatio", "reviveNeedFloor", "reviveFatigueMax", "reviveUrgeMax", "reviveBodyTemp"],
+                "properties": {
+                  "abductedMoveMul": { "type": "number", "minimum": 0 },
+                  "reviveHpRatio": { "type": "number", "minimum": 0, "maximum": 1 },
+                  "reviveNeedFloor": { "type": "number" },
+                  "reviveFatigueMax": { "type": "number" },
+                  "reviveUrgeMax": { "type": "number" },
+                  "reviveBodyTemp": { "type": "number" }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

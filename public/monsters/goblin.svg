@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="128" viewBox="0 0 96 128">
+  <rect width="96" height="128" fill="#1b2416"/>
+  <circle cx="48" cy="36" r="22" fill="#6a8f4a"/>
+  <rect x="28" y="60" width="40" height="48" fill="#6a8f4a"/>
+  <text x="48" y="118" text-anchor="middle" font-size="12" fill="#d7e7c2">Goblin</text>
+</svg>

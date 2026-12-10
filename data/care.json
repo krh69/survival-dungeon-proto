@@ -1,0 +1,93 @@
+{
+  "format": "care",
+  "formatVersion": 1,
+  "records": [
+    {
+      "id": "wash_quick",
+      "name": "簡易すすぎ",
+      "category": "wash",
+      "flavor": "水辺で顔と手をすすぐ。きれいになりきらない。",
+      "params": {
+        "mode": "quick",
+        "minutes": 0.4,
+        "requires": "water",
+        "cleanlinessAdd": 25
+      }
+    },
+    {
+      "id": "wash_full",
+      "name": "水浴び",
+      "category": "wash",
+      "flavor": "水辺で全身を洗う。清潔が満ちる。",
+      "params": {
+        "mode": "full",
+        "minutes": 2,
+        "requires": "water",
+        "cleanlinessSet": 100
+      }
+    },
+    {
+      "id": "relief_open",
+      "name": "その場で用を足す",
+      "category": "relief",
+      "flavor": "設備なしで済ませる。尿意も便意も中途半端にしか引かず、汚れる。",
+      "params": {
+        "mode": "open",
+        "minutes": 0.3,
+        "bladderAdd": -40,
+        "bowelsAdd": -30,
+        "cleanlinessAdd": -20,
+        "applyDebuff": "soiled"
+      }
+    },
+    {
+      "id": "relief_bladder",
+      "name": "小便",
+      "category": "relief",
+      "flavor": "小便器で尿意を完全に処理する。",
+      "params": {
+        "mode": "bladder",
+        "minutes": 0.4,
+        "requiresBuildingFunction": "relief_bladder",
+        "bladderSet": 0
+      }
+    },
+    {
+      "id": "relief_bowels",
+      "name": "大便",
+      "category": "relief",
+      "flavor": "大便器で便意を完全に処理する。",
+      "params": {
+        "mode": "bowels",
+        "minutes": 0.5,
+        "requiresBuildingFunction": "relief_bowels",
+        "bowelsSet": 0
+      }
+    },
+    {
+      "id": "sleep_nap",
+      "name": "昼寝",
+      "category": "sleep",
+      "flavor": "その場で一時間うとうとする。疲れは少ししか取れない。",
+      "params": {
+        "mode": "nap",
+        "minutes": 60,
+        "fatigueAdd": -20
+      }
+    },
+    {
+      "id": "sleep_bed",
+      "name": "寝る",
+      "category": "sleep",
+      "flavor": "ベッドで次の朝まで眠る。眠った本人の拉致またはトラウマが解ける。",
+      "params": {
+        "mode": "bed",
+        "untilHour": 6,
+        "requiresBuildingFunction": "sleep",
+        "fatigueSet": 5,
+        "clearsAbducted": true,
+        "clearsTrauma": true
+      }
+    }
+  ]
+}

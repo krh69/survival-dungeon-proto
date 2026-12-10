@@ -1,3 +1,136 @@
-# New repo
+# サバイバル・ダンジョン プロトタイプ
 
-This repo was created by a Cursor cloud agent.
+A browser prototype: a small survival field, then a one-floor grid dungeon. Graphics are coloured primitives with floating names. The rules live in `/data` and are checked against JSON Schema on boot.
+
+## Run
+
+```bash
+npm install
+npm run dev
+```
+
+Open the URL Vite prints (default `http://localhost:5173`).
+
+```bash
+npm run smoke    # headless playthrough of the whole loop
+npm run build    # typecheck + production bundle
+npm run preview  # serve the bundle
+```
+
+`npm run dev` and `npm run preview` serve `/data/*.json` from the `data/` directory. Edit a file and reload. A missing required field refuses to boot and lists the error. The console prints one `[DATA]` line per file on success, and `[DATA]` errors otherwise.
+
+## Controls
+
+Field (third person):
+
+| Input | Action |
+| --- | --- |
+| W A S D | Move relative to the camera |
+| Drag on the view, or Left / Right arrows | Orbit the camera |
+| E or the highlighted button | Nearest contextual action |
+| F or click | Attack the deer if it is in weapon range |
+| R | Drink clean water |
+| G | Eat the best food you carry |
+| B | Toggle build mode |
+| Buttons along the bottom | Every current action, labelled in Japanese |
+
+Build mode snaps to `world.json` `meta.grid` (2 m). The yellow slab is the cell in front of you. Walls use the 北東南西 edge buttons. Floors can sit under furniture. Two walls can share a cell if they use different edges.
+
+Dungeon (first person, one cell at a time):
+
+| Input | Action |
+| --- | --- |
+| W / S | Step forward / back |
+| A / D | Turn left / right |
+| C | Rest. Time passes. An ambush may start |
+| F / X / V | Fight / defend / flee, while in combat |
+| 上の階段 | Previous floor. On floor 1, back to the field. Does not spend the scroll |
+| 下の階段 | Next floor. There is no last floor |
+| 脱出の巻物 | Leave immediately from any floor and spend one scroll |
+
+## Data files
+
+Master tables, one category per file. Full field lists, samples, and the rules for adding a category are in [docs/DATA_FORMAT.md](docs/DATA_FORMAT.md). Schemas are in `data/schema/`.
+
+| File | format | What it is |
+| --- | --- | --- |
+| `data/weapons.json` | weapon | Weapons |
+| `data/armor.json` | armor | Armor |
+| `data/consumables.json` | consumable | Materials, food, liquids, scrolls |
+| `data/tools.json` | tool | Containers (the waterskin) |
+| `data/landscapes.json` | landscape | Cave, ruins, civilized, outdoors, eldritch, and which races appear |
+| `data/races.json` | race | Base stats for a monster race. Read before the NPC file |
+| `data/skills.json` | skill | Skills an NPC can own |
+| `data/magic.json` | magic | Spells an NPC can own |
+| `data/npcs.json` | chara | Companion, animal, and monster variants (race × multipliers) |
+| `data/player.json` | chara | Same chara format, category `avatar` |
+| `data/buildings.json` | building | Floor, wall, bed, campfire, two toilets |
+| `data/objects.json` | object | Tree, rock, bush, water, cave, stash, farm marker |
+| `data/recipes.json` | recipe | Cook meat, boil water |
+| `data/needs.json` | need | Needs plus the temperature record |
+| `data/debuffs.json` | debuff | Conditional and timed debuffs |
+| `data/care.json` | care | Quick vs full wash, open vs toilet, nap vs bed |
+| `data/balance.json` | tuning | Time, distances, combat formula, defeat numbers |
+| `data/dungeon.json` | dungeon | Infinite-floor generator: tier jitter and stat growth |
+| `data/world.json` | world | Placements and grid size |
+| `data/livestock.json` | livestock | Placeholder. Not simulated |
+
+## Observe state and logs
+
+The right-hand **モニター** shows the clock, time scale, mode, flags, both actors' needs (sliders write into the live sim), body temperature, debuffs, inventories, water volumes, every entity, the dungeon floor with its tier, landscape, eligible variants (scaled HP/attack) and still-locked variants, the map, and a scrolling log.
+
+Log lines are also `console.log`ged as `[GAME] <clock> <kind>: <message>`. Kinds include `action`, `need`, `debuff`, `ai`, `combat`, `transition`, `system`, `debug`.
+
+From the page console, or any script on the page:
+
+```js
+window.__GAME__.getState()          // plain JSON-able snapshot
+window.__GAME__.getLog()
+window.__GAME__.downloadState()     // saves game-state.json
+window.__GAME__.setTimeScale(30)
+window.__GAME__.setNeed('player', 'hunger', 10)
+window.__GAME__.setNeed('companion', 'bladder', 95)
+window.__GAME__.setBodyTemp('player', 34)
+window.__GAME__.setHour(22)
+window.__GAME__.forceAmbush()       // next dungeon rest is an ambush
+window.__GAME__.forceDefeat()
+window.__GAME__.reviveDeer()
+window.__GAME__.reset()
+window.__GAME__.give('player', 'wood', 5)
+window.__GAME__.teleport('player', 0, 0)
+window.__GAME__.perform('enter_cave')
+window.__GAME__.debugSetFloor(120)  // reroll that floor's tier and landscape
+window.__GAME__.debugForceCombat()
+window.__GAME__.queueRolls([0.99])  // next hit / encounter / flee / ambush rolls, 0..1
+```
+
+The 状態JSON button downloads the same object as `getState()`. The snapshot includes equipped weapon attack and armor defense read from the data files, so an outside observer can see that the tables are live.
+
+`npm run smoke` drives the sim without a browser: gather, cook, drink, build, wash, toilets, sleep, companion AI, dungeon explore, fight, camp ambush, defeat flags, stairs, and the escape scroll. It also asserts that a weapon's `attack` value is what the hit uses, and that an empty `flavor` fails validation.
+
+## Assumptions
+
+Numbers live in the data files. These are the rules the code applies on top of them.
+
+1. One game minute equals one real second at time scale 1 (`balance.json` category `time`). The scale speeds needs, fires, regrowth, deer, and companion movement. It does not speed the player's walking or the weapon cooldown.
+2. `hunger` is displayed as 満腹 and is better when high. `thirst` is 水分, also better when high. `fatigue`, `bladder`, and `bowels` are worse when high.
+3. Ambient temperature follows a half-sine between `dayStartHour` and `nightStartHour`, from `ambientNight` to `ambientDay`, and stays at `ambientNight` outside that. Perceived temperature is ambient plus the best `heatBonus` in range, plus armor `coldResist`. Body target is `comfortBody` when perceived temperature is at least `comfortAmbient`; otherwise `comfortBody - (comfortAmbient - perceived) * coldSlope`. Each game hour closes `lerpPerHour` of the gap, and a single sim step never closes more than the whole gap.
+4. Passive need changes are logged when they cross a multiple of `logNeedBucket`. Direct changes (eating, sliders, care) are logged immediately. Debuff gain and loss, AI goal changes, combat rolls, and mode changes are always logged.
+5. Combat, including hunting the deer, is one formula from `balance.json` category `combat`: roll `1..hitDie`, hit when `roll + hitBonus >= hitThreshold + defense`, damage is `max(minDamage, attack)` on a hit and 0 on a miss. Defending adds `defendBonus` to defense for the enemy's next swing, whoever it targets. The companion then swings once with `unarmedAttack` / `unarmedHitBonus`.
+6. Liquids are millilitres inside the tool named by the actor's `water.tool`, not inventory stacks. Dirty and clean water share `capacityMl` and do not merge into one liquid. Drinking searches for a `drinkable` liquid with at least `sipMl`. A water object's `liquid` field says what a scoop creates. Boiling moves millilitres according to the recipe.
+7. Care is selected by category and `params.mode`. Record ids can be renamed if nothing else points at them. The pairs `wash/quick`, `wash/full`, `relief/open`, `relief/bladder`, `relief/bowels`, `sleep/nap`, `sleep/bed` are required. Open relief is partial and applies the `soiled` debuff. Toilets only clear their own need. A nap skips about an hour and adds `fatigueAdd`. A bed skips time until `untilHour` and sets fatigue. Fatigue does not drift during either sleep. Other needs do.
+8. Need `overflow` handles an accident at 100 bladder or bowels. Condition debuffs re-check continuously. `smelly` (low cleanliness) multiplies dungeon encounter chance. Several detection multipliers multiply. The only hostile creature is the dungeon monster, so detection has no field-enemy effect.
+9. Collapse (0 hunger, 0 thirst, body temperature outside `criticalLow`/`criticalHigh`, or 0 HP) does not end the session. The avatar is returned home, `playerAbducted` is set, HP and needs are lifted to the `penalty` floors, and movement is multiplied by `abductedMoveMul`. A companion who was in the party, or whose own HP / needs collapse, becomes traumatized, is sent home, and will not join. Bed sleep clears only the sleeper's own flag. After a bed sleep, lethal needs are lifted to those same floors so waking does not immediately collapse again.
+10. The dungeon has no last floor. Each floor rolls a landscape from `landscapes.json` and a tier of `max(1, floor + jitter)` with jitter in `-tierJitter..+tierJitter` (`dungeon.json`). The same session seed and floor number always roll the same maze, tier, and landscape. Down stairs go deeper. Up stairs go back one floor, and on floor 1 they return to the field. The escape scroll still leaves from any floor. Each non-start, non-stair cell rolls encounter once. Camping calls `advance` for `campMinutes` (needs keep moving), then rolls ambush. `forceAmbush` makes the next camp a fight and then clears. Flee steps back to the previous cell. The companion does not pathfind in the maze; their needs still advance, and they attack on the party's combat turn. Monsters are pictures referenced by `image`, not meshes.
+11. The escape item is whichever consumable has `use.effect = "escape_dungeon"`. Stairs do not consume it. Inventory, needs, and debuffs are the same objects in both modes.
+12. Building placement uses the cell in front of the avatar. `occupies: floor` conflicts only with another floor, `edge` only with the same edge, `cell` only with another cell occupant.
+13. Companion decisions, once a game minute: matching toilet, drink or boil or scoop, eat or take food from the stash, stand by a lit fire, sleep if it is night or fatigue is past `sleepEmergency`, otherwise follow. A traumatized companion walks home instead of following and still uses facilities. They will not path into the cave.
+14. Livestock (`livestock.json`) and the farm plot are loaded, shown, and logged. Nothing grows and nothing is bred.
+15. There is no treasure item. Coming back with whatever you did not eat, plus the abducted / trauma flags, is the return loop.
+16. Camera distance, field of view, and sky colours are presentation constants in `src/render/view.ts`. The debug dungeon map shows every cell; the play view does not.
+17. `queueRolls` feeds only hit, encounter, flee, and ambush rolls. Deer wandering uses a separate random stream so a queued hit is not eaten by movement.
+18. The player starts with a waterskin, one escape scroll, the stone knife, and the clothes. The companion starts with one berry. The stash starts with one more scroll. Those are starting rows in the chara and stash records.
+19. Defeat while you are already abducted does not cancel an in-progress recovery unless HP is actually 0. A second collapse after the flag is cleared will abduct you again.
+20. A monster's combat stats are not stored on the NPC. `final = round(raceBase * multiplier * (1 + (tier - 1) * statGrowth))`. HP and attack are at least 1. Defense and hit bonus are at least 0. `statGrowth` is `dungeon.json`'s `statGrowth` (0.12). A tier-4 archer and a tier-120 archer therefore do not share numbers. The monitor and the floor log show the scaled values and which variants are still locked behind `tierMin`.
+21. On the monster's own attack only, `damage input = scaledAttack * attackMul + power`. `attackMul` is the first owned skill (or 1). `power` is the first owned magic (or 0). Missing lists mean no skill and no magic.
+22. This prototype's only race is goblin, so every landscape lists `goblin`. A landscape with an empty `races` array simply has no encounters. Adding another race is a new race record, a new NPC record, and that id added to a landscape. No code change.

@@ -1,0 +1,123 @@
+{
+  "format": "chara",
+  "formatVersion": 1,
+  "records": [
+    {
+      "id": "companion",
+      "name": "仲間",
+      "category": "companion",
+      "flavor": "一緒に食べる人。空腹にも、トイレにも、火にも正直。",
+      "params": {
+        "hp": 22,
+        "speed": 4.2,
+        "shape": "capsule",
+        "color": "#e0a060",
+        "ai": "companion",
+        "hostile": false,
+        "huntable": false,
+        "defense": 1,
+        "unarmedAttack": 3,
+        "unarmedHitBonus": 1,
+        "bodyTemp": 36.6,
+        "joinExpedition": true,
+        "aiParams": {
+          "eatBelowHunger": 45,
+          "drinkBelowThirst": 40,
+          "sleepAboveFatigue": 70,
+          "sleepEmergency": 92,
+          "toiletBladder": 70,
+          "toiletBowels": 65,
+          "warmBelowTemp": 35.2,
+          "followDistance": 3.2
+        },
+        "inventory": [{ "id": "berry", "n": 1 }],
+        "water": { "tool": "waterskin", "contentsMl": {} }
+      }
+    },
+    {
+      "id": "deer",
+      "name": "鹿",
+      "category": "animal",
+      "flavor": "野を歩く鹿。倒して解体すると生肉が手に入る。",
+      "params": {
+        "hp": 12,
+        "speed": 0.9,
+        "shape": "deer",
+        "color": "#8b5a2b",
+        "ai": "wander_flee",
+        "hostile": false,
+        "huntable": true,
+        "defense": 1,
+        "fleeSpeed": 3.2,
+        "fleeMinutes": 2,
+        "wanderRadius": 6,
+        "wanderMin": 2,
+        "wanderMax": 5,
+        "drops": [{ "id": "raw_meat", "n": 2 }]
+      }
+    },
+    {
+      "id": "goblin",
+      "name": "ゴブリン",
+      "category": "monster",
+      "flavor": "ただのゴブリン。倍率はすべて 1。ティア 1 から出る。",
+      "params": {
+        "race": "goblin",
+        "variant": "plain",
+        "tierMin": 1,
+        "multipliers": { "hp": 1, "attack": 1, "defense": 1, "hitBonus": 1 },
+        "skills": [],
+        "magic": [],
+        "image": "/monsters/goblin.svg",
+        "speed": 0,
+        "shape": "image",
+        "color": "#6a8f4a",
+        "ai": "dungeon_enemy",
+        "hostile": true,
+        "huntable": false
+      }
+    },
+    {
+      "id": "goblin_archer",
+      "name": "ゴブリンの射手",
+      "category": "monster",
+      "flavor": "ゴブリンの射手。攻撃の倍率が高く、強射を持つ。ティア 2 から出る。",
+      "params": {
+        "race": "goblin",
+        "variant": "archer",
+        "tierMin": 2,
+        "multipliers": { "hp": 0.9, "attack": 1.3, "defense": 0.8, "hitBonus": 1.2 },
+        "skills": ["power_shot"],
+        "magic": [],
+        "image": "/monsters/goblin-archer.svg",
+        "speed": 0,
+        "shape": "image",
+        "color": "#8f6a3a",
+        "ai": "dungeon_enemy",
+        "hostile": true,
+        "huntable": false
+      }
+    },
+    {
+      "id": "goblin_shaman",
+      "name": "ゴブリンの祈祷師",
+      "category": "monster",
+      "flavor": "ゴブリンの祈祷師。火種を使う。ティア 3 から出る。",
+      "params": {
+        "race": "goblin",
+        "variant": "shaman",
+        "tierMin": 3,
+        "multipliers": { "hp": 0.8, "attack": 0.9, "defense": 0.7, "hitBonus": 1.1 },
+        "skills": [],
+        "magic": ["ember"],
+        "image": "/monsters/goblin-shaman.svg",
+        "speed": 0,
+        "shape": "image",
+        "color": "#6a4a8f",
+        "ai": "dungeon_enemy",
+        "hostile": true,
+        "huntable": false
+      }
+    }
+  ]
+}

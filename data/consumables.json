@@ -1,0 +1,62 @@
+{
+  "format": "consumable",
+  "formatVersion": 1,
+  "records": [
+    {
+      "id": "wood",
+      "name": "木材",
+      "category": "material",
+      "flavor": "焚火の薪にも、床や壁の骨組みにもなる。",
+      "params": { "stackMax": 30 }
+    },
+    {
+      "id": "stone",
+      "name": "石材",
+      "category": "material",
+      "flavor": "ごつごつした石。焚火の囲いに使う。",
+      "params": { "stackMax": 30 }
+    },
+    {
+      "id": "berry",
+      "name": "ベリー",
+      "category": "food",
+      "flavor": "茂みに実る小さい実。そのままでも食べられる。",
+      "params": { "stackMax": 20, "use": { "hunger": 18 } }
+    },
+    {
+      "id": "raw_meat",
+      "name": "生肉",
+      "category": "food",
+      "flavor": "鹿から採った生の肉。焼いたほうが体にいい。",
+      "params": { "stackMax": 10, "use": { "hunger": 8, "cleanliness": -8 } }
+    },
+    {
+      "id": "cooked_meat",
+      "name": "焼肉",
+      "category": "food",
+      "flavor": "焚火で焼いた肉。腹にしっかりたまる。",
+      "params": { "stackMax": 10, "use": { "hunger": 40 } }
+    },
+    {
+      "id": "dirty_water",
+      "name": "汚水",
+      "category": "liquid",
+      "flavor": "水辺から汲んだそのままの水。沸かすまで飲めない。",
+      "params": { "drinkable": false, "boilTo": "clean_water" }
+    },
+    {
+      "id": "clean_water",
+      "name": "清水",
+      "category": "liquid",
+      "flavor": "沸かした飲み水。一口で渇きが引く。",
+      "params": { "drinkable": true, "sipMl": 200, "use": { "thirst": 28 } }
+    },
+    {
+      "id": "escape_scroll",
+      "name": "脱出の巻物",
+      "category": "scroll",
+      "flavor": "読むと、洞窟の入口まで引き戻される。",
+      "params": { "stackMax": 5, "use": { "effect": "escape_dungeon" } }
+    }
+  ]
+}

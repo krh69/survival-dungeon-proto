@@ -1,0 +1,83 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "formatVersion", "records"],
+  "properties": {
+    "format": { "const": "recipe" },
+    "formatVersion": { "const": 1 },
+    "records": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/record" } }
+  },
+  "$defs": {
+    "stack": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "n"],
+      "properties": {
+        "id": { "type": "string" },
+        "n": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "record": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "category", "flavor", "params"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+        "name": { "type": "string", "minLength": 1 },
+        "category": { "type": "string", "enum": ["cook", "process_liquid"] },
+        "flavor": { "type": "string", "minLength": 1 },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "params": { "type": "object" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "category": { "const": "cook" } }, "required": ["category"] },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": true,
+                "required": ["stationFunction", "minutes", "requireLit", "input", "output"],
+                "properties": {
+                  "stationFunction": { "enum": ["cook", "boil", "heat", "sleep", "relief_bladder", "relief_bowels"] },
+                  "minutes": { "type": "number", "minimum": 0 },
+                  "requireLit": { "type": "boolean" },
+                  "input": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/stack" } },
+                  "output": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/stack" } }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "category": { "const": "process_liquid" } }, "required": ["category"] },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": true,
+                "required": ["stationFunction", "minutes", "requireLit", "liquid"],
+                "properties": {
+                  "stationFunction": { "enum": ["cook", "boil", "heat", "sleep", "relief_bladder", "relief_bowels"] },
+                  "minutes": { "type": "number", "minimum": 0 },
+                  "requireLit": { "type": "boolean" },
+                  "liquid": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["from", "to", "all"],
+                    "properties": {
+                      "from": { "type": "string" },
+                      "to": { "type": "string" },
+                      "all": { "type": "boolean" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

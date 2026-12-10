@@ -1,0 +1,20 @@
+{
+  "format": "weapon",
+  "formatVersion": 1,
+  "records": [
+    {
+      "id": "stone_knife",
+      "name": "石のナイフ",
+      "category": "melee",
+      "flavor": "石を割って研いだ短い刃。狩りにも洞窟にも、これ一本で足りる。",
+      "params": {
+        "attack": 4,
+        "hitBonus": 2,
+        "range": 2.2,
+        "cooldownSec": 0.55,
+        "damageType": "slash",
+        "equipSlot": "hand"
+      }
+    }
+  ]
+}

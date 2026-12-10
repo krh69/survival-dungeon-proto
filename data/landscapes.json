@@ -1,0 +1,41 @@
+{
+  "format": "landscape",
+  "formatVersion": 1,
+  "records": [
+    {
+      "id": "cave",
+      "name": "洞窟",
+      "category": "cave",
+      "flavor": "岩の洞窟。この試作ではゴブリンが出る。",
+      "params": { "races": ["goblin"] }
+    },
+    {
+      "id": "ruins",
+      "name": "遺跡",
+      "category": "ruins",
+      "flavor": "崩れた石造りの通路。出現する種族は races が決める。",
+      "params": { "races": ["goblin"] }
+    },
+    {
+      "id": "civilized",
+      "name": "街の建築",
+      "category": "civilized",
+      "flavor": "ダンジョンの中に残った街の区画。",
+      "params": { "races": ["goblin"] }
+    },
+    {
+      "id": "outdoors",
+      "name": "屋外",
+      "category": "outdoors",
+      "flavor": "ダンジョンの中なのに空が見える区画。",
+      "params": { "races": ["goblin"] }
+    },
+    {
+      "id": "eldritch",
+      "name": "異界",
+      "category": "eldritch",
+      "flavor": "形の崩れた異界。種族を足すときはこの races に id を書く。",
+      "params": { "races": ["goblin"] }
+    }
+  ]
+}

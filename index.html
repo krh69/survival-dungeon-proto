@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>サバイバル・ダンジョン プロトタイプ</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #10140f; color: #e8e6df;
+        font-family: "WenQuanYi Micro Hei", "Droid Sans Fallback", "Noto Sans CJK JP", sans-serif; }
+      #layout { display: flex; height: 100%; }
+      #view { position: relative; flex: 1; min-width: 0; overflow: hidden; }
+      #view canvas { display: block; }
+      #debug { width: 400px; overflow: auto; background: #171c18; border-left: 1px solid #2c382c;
+        font-size: 12px; line-height: 1.35; padding: 8px 10px 24px; box-sizing: border-box; }
+      #debug h2 { margin: 10px 0 4px; font-size: 13px; color: #d5c07a; }
+      #debug h2:first-child { margin-top: 0; }
+      #hud { position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; flex-direction: column; gap: 6px;
+        pointer-events: none; z-index: 3; }
+      #topbar { position: absolute; left: 8px; top: 8px; z-index: 3; background: rgba(0,0,0,.45);
+        padding: 6px 8px; border-radius: 6px; font-size: 13px; max-width: 70%; }
+      #banner { position: absolute; left: 8px; top: 72px; z-index: 3; color: #ffb4a8; font-weight: 700; text-shadow: 0 1px 2px #000; }
+      .row { display: flex; flex-wrap: wrap; gap: 4px; }
+      button, select { font: inherit; background: #2a3828; color: #f3f0e4; border: 1px solid #4d6248;
+        border-radius: 4px; padding: 3px 6px; cursor: pointer; }
+      button:hover { background: #3d5140; }
+      button:disabled { opacity: .45; cursor: default; }
+      .panel { pointer-events: auto; background: rgba(12,16,12,.72); padding: 6px; border-radius: 6px; }
+      .hint { opacity: .8; font-size: 11px; }
+      label.slider { display: grid; grid-template-columns: 72px 1fr 36px; gap: 4px; align-items: center; margin: 1px 0; }
+      input[type="range"] { width: 100%; }
+      #log { height: 220px; overflow: auto; background: #0e120e; border: 1px solid #2a332a; padding: 4px; white-space: pre-wrap; }
+      .log-line { border-bottom: 1px solid #222; padding: 1px 0; }
+      .k-action { color: #d7e7c2; } .k-need { color: #f0d78c; } .k-debuff { color: #f0a0a0; }
+      .k-ai { color: #9fd4c8; } .k-combat { color: #f3b27a; } .k-transition { color: #c9b6f0; }
+      .k-system { color: #9eb4d4; } .k-debug { color: #888; }
+      .ent { font-family: ui-monospace, monospace; font-size: 11px; }
+      .err { color: #ff8d8d; }
+      .ok { color: #9dcc8a; }
+      .label { color: #fff; font-size: 13px; text-shadow: 0 1px 2px #000, 0 0 4px #000; white-space: nowrap; pointer-events: none; }
+      #boot { padding: 24px; max-width: 720px; }
+    </style>
+  </head>
+  <body>
+    <div id="layout">
+      <div id="view">
+        <div id="topbar"></div>
+        <div id="banner"></div>
+        <div id="hud"></div>
+      </div>
+      <aside id="debug"></aside>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

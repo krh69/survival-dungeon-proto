@@ -1,0 +1,53 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "formatVersion", "records"],
+  "properties": {
+    "format": { "const": "building" },
+    "formatVersion": { "const": 1 },
+    "records": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/record" } }
+  },
+  "$defs": {
+    "stack": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "n"],
+      "properties": {
+        "id": { "type": "string" },
+        "n": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "record": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "category", "flavor", "params"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+        "name": { "type": "string", "minLength": 1 },
+        "category": { "type": "string", "enum": ["floor", "wall", "bed", "station", "toilet_small", "toilet_large"] },
+        "flavor": { "type": "string", "minLength": 1 },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "params": {
+          "type": "object",
+          "additionalProperties": true,
+          "required": ["cost", "occupies", "shape", "color", "functions"],
+          "properties": {
+            "cost": { "type": "array", "items": { "$ref": "#/$defs/stack" } },
+            "occupies": { "enum": ["floor", "edge", "cell"] },
+            "shape": { "type": "string" },
+            "color": { "type": "string" },
+            "functions": {
+              "type": "array",
+              "items": { "enum": ["sleep", "cook", "boil", "heat", "relief_bladder", "relief_bowels"] }
+            },
+            "heatBonus": { "type": "number" },
+            "heatRange": { "type": "number", "minimum": 0 },
+            "fuelItem": { "type": "string" },
+            "fuelMinutesPerItem": { "type": "number", "minimum": 0 }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "format": "tool",
+  "formatVersion": 1,
+  "records": [
+    {
+      "id": "waterskin",
+      "name": "水袋",
+      "category": "container",
+      "flavor": "水を汲んで持ち運ぶ革袋。汚水と清水は別々に入り、合計で容量を分け合う。",
+      "params": {
+        "capacityMl": 1000,
+        "collectMl": 400,
+        "stackMax": 1,
+        "accepts": ["dirty_water", "clean_water"]
+      }
+    }
+  ]
+}

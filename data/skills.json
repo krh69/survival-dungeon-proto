@@ -1,0 +1,13 @@
+{
+  "format": "skill",
+  "formatVersion": 1,
+  "records": [
+    {
+      "id": "power_shot",
+      "name": "強射",
+      "category": "attack",
+      "flavor": "その攻撃の攻撃力に attackMul を掛ける。",
+      "params": { "attackMul": 1.5 }
+    }
+  ]
+}

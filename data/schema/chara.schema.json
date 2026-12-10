@@ -1,0 +1,189 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "formatVersion", "records"],
+  "properties": {
+    "format": { "const": "chara" },
+    "formatVersion": { "const": 1 },
+    "records": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/record" } }
+  },
+  "$defs": {
+    "stack": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "n"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "n": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "record": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "category", "flavor", "params"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+        "name": { "type": "string", "minLength": 1 },
+        "category": { "type": "string", "enum": ["avatar", "companion", "animal", "monster"] },
+        "flavor": { "type": "string", "minLength": 1 },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "params": { "type": "object" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "category": { "const": "avatar" } }, "required": ["category"] },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": true,
+                "required": ["hp", "speed", "shape", "color", "ai", "hostile", "huntable", "bodyTemp", "equipment", "inventory", "water"],
+                "properties": {
+                  "hp": { "type": "number", "exclusiveMinimum": 0 },
+                  "speed": { "type": "number", "minimum": 0 },
+                  "shape": { "type": "string" },
+                  "color": { "type": "string" },
+                  "ai": { "const": "player" },
+                  "hostile": { "type": "boolean" },
+                  "huntable": { "type": "boolean" },
+                  "bodyTemp": { "type": "number" },
+                  "needs": { "type": "object", "additionalProperties": { "type": "number" } },
+                  "equipment": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["weapon", "armor"],
+                    "properties": {
+                      "weapon": { "type": "string", "minLength": 1 },
+                      "armor": { "type": "string", "minLength": 1 }
+                    }
+                  },
+                  "inventory": { "type": "array", "items": { "$ref": "#/$defs/stack" } },
+                  "water": { "$ref": "#/$defs/water" }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "category": { "const": "companion" } }, "required": ["category"] },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": true,
+                "required": ["hp", "speed", "shape", "color", "ai", "hostile", "huntable", "defense", "unarmedAttack", "unarmedHitBonus", "bodyTemp", "joinExpedition", "aiParams", "inventory", "water"],
+                "properties": {
+                  "hp": { "type": "number", "exclusiveMinimum": 0 },
+                  "speed": { "type": "number", "minimum": 0 },
+                  "shape": { "type": "string" },
+                  "color": { "type": "string" },
+                  "ai": { "const": "companion" },
+                  "hostile": { "type": "boolean" },
+                  "huntable": { "type": "boolean" },
+                  "defense": { "type": "number" },
+                  "unarmedAttack": { "type": "number" },
+                  "unarmedHitBonus": { "type": "number" },
+                  "bodyTemp": { "type": "number" },
+                  "joinExpedition": { "type": "boolean" },
+                  "needs": { "type": "object", "additionalProperties": { "type": "number" } },
+                  "aiParams": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["eatBelowHunger", "drinkBelowThirst", "sleepAboveFatigue", "sleepEmergency", "toiletBladder", "toiletBowels", "warmBelowTemp", "followDistance"],
+                    "properties": {
+                      "eatBelowHunger": { "type": "number" },
+                      "drinkBelowThirst": { "type": "number" },
+                      "sleepAboveFatigue": { "type": "number" },
+                      "sleepEmergency": { "type": "number" },
+                      "toiletBladder": { "type": "number" },
+                      "toiletBowels": { "type": "number" },
+                      "warmBelowTemp": { "type": "number" },
+                      "followDistance": { "type": "number", "minimum": 0 }
+                    }
+                  },
+                  "inventory": { "type": "array", "items": { "$ref": "#/$defs/stack" } },
+                  "water": { "$ref": "#/$defs/water" }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "category": { "const": "animal" } }, "required": ["category"] },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": true,
+                "required": ["hp", "speed", "shape", "color", "ai", "hostile", "huntable", "defense", "fleeSpeed", "fleeMinutes", "wanderRadius", "wanderMin", "wanderMax", "drops"],
+                "properties": {
+                  "hp": { "type": "number", "exclusiveMinimum": 0 },
+                  "speed": { "type": "number", "minimum": 0 },
+                  "shape": { "type": "string" },
+                  "color": { "type": "string" },
+                  "ai": { "const": "wander_flee" },
+                  "hostile": { "type": "boolean" },
+                  "huntable": { "type": "boolean" },
+                  "defense": { "type": "number" },
+                  "fleeSpeed": { "type": "number", "minimum": 0 },
+                  "fleeMinutes": { "type": "number", "minimum": 0 },
+                  "wanderRadius": { "type": "number", "minimum": 0 },
+                  "wanderMin": { "type": "number", "minimum": 0 },
+                  "wanderMax": { "type": "number", "minimum": 0 },
+                  "drops": { "type": "array", "items": { "$ref": "#/$defs/stack" } }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "category": { "const": "monster" } }, "required": ["category"] },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": true,
+                "required": ["race", "variant", "tierMin", "multipliers", "skills", "magic", "image", "speed", "shape", "color", "ai", "hostile", "huntable"],
+                "properties": {
+                  "race": { "type": "string", "minLength": 1 },
+                  "variant": { "type": "string", "minLength": 1 },
+                  "tierMin": { "type": "integer", "minimum": 1 },
+                  "multipliers": {
+                    "type": "object",
+                    "additionalProperties": { "type": "number" },
+                    "required": ["hp", "attack", "defense", "hitBonus"],
+                    "properties": {
+                      "hp": { "type": "number", "exclusiveMinimum": 0 },
+                      "attack": { "type": "number", "minimum": 0 },
+                      "defense": { "type": "number", "minimum": 0 },
+                      "hitBonus": { "type": "number", "minimum": 0 }
+                    }
+                  },
+                  "skills": { "type": "array", "items": { "type": "string" } },
+                  "magic": { "type": "array", "items": { "type": "string" } },
+                  "image": { "type": "string", "minLength": 1 },
+                  "speed": { "type": "number", "minimum": 0 },
+                  "shape": { "type": "string" },
+                  "color": { "type": "string" },
+                  "ai": { "const": "dungeon_enemy" },
+                  "hostile": { "type": "boolean" },
+                  "huntable": { "type": "boolean" }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "water": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tool", "contentsMl"],
+      "properties": {
+        "tool": { "type": "string", "minLength": 1 },
+        "contentsMl": { "type": "object", "additionalProperties": { "type": "number", "minimum": 0 } }
+      }
+    }
+  }
+}

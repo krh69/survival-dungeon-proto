@@ -1,0 +1,18 @@
+{
+  "format": "race",
+  "formatVersion": 1,
+  "records": [
+    {
+      "id": "goblin",
+      "name": "ゴブリン",
+      "category": "base",
+      "flavor": "ダンジョンに出る小柄な人型。個体の強さは、この基礎値に NPC の倍率と階のティアを掛ける。",
+      "params": {
+        "hp": 8,
+        "attack": 3,
+        "defense": 1,
+        "hitBonus": 1
+      }
+    }
+  ]
+}

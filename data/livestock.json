@@ -1,0 +1,13 @@
+{
+  "format": "livestock",
+  "formatVersion": 1,
+  "records": [
+    {
+      "id": "livestock_placeholder",
+      "name": "畜産",
+      "category": "placeholder",
+      "flavor": "家畜を飼う枠だけがある。成長も生産も、まだシミュレーションしない。",
+      "params": { "enabled": false, "note": "not simulated" }
+    }
+  ]
+}

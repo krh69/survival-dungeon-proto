@@ -1,0 +1,13 @@
+{
+  "format": "magic",
+  "formatVersion": 1,
+  "records": [
+    {
+      "id": "ember",
+      "name": "火種",
+      "category": "attack",
+      "flavor": "その攻撃の攻撃力に power を足す。",
+      "params": { "power": 4 }
+    }
+  ]
+}

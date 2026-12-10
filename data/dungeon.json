@@ -1,0 +1,23 @@
+{
+  "format": "dungeon",
+  "formatVersion": 1,
+  "records": [
+    {
+      "id": "infinite",
+      "name": "無限ダンジョン",
+      "category": "generator",
+      "flavor": "階は終わりがない。各階でティアと地形を振り、地形の種族から敵を選ぶ。",
+      "params": {
+        "width": 8,
+        "height": 8,
+        "encounterChance": 0.28,
+        "ambushChance": 0.55,
+        "fleeChance": 0.5,
+        "campMinutes": 60,
+        "campFatigueDelta": -25,
+        "tierJitter": 1,
+        "statGrowth": 0.12
+      }
+    }
+  ]
+}

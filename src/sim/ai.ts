@@ -1,0 +1,180 @@
+import { pNum, pObj } from '../data/params'
+import { bestFood, countOf, foodScore, waterTotal } from './items'
+import { isNight } from './needs'
+import type { Game } from './game'
+import type { Actor, Entity, Vec3 } from './types'
+
+function dist(a: Vec3, b: Vec3): number {
+  return Math.hypot(a.x - b.x, a.z - b.z)
+}
+
+function setGoal(game: Game, actor: Actor, goal: string) {
+  if (actor.aiGoal === goal) return
+  actor.aiGoal = goal
+  game.log('ai', `${actor.name}: ${goal}`)
+}
+
+function nearest(list: Entity[], from: Vec3): Entity | null {
+  let best: Entity | null = null
+  let bd = Infinity
+  for (const e of list) {
+    const d = dist(from, e.pos)
+    if (d < bd) {
+      bd = d
+      best = e
+    }
+  }
+  return best
+}
+
+function go(game: Game, actor: Actor, target: Entity, action: string | null, goal: string): boolean {
+  setGoal(game, actor, goal)
+  const stop = game.arriveDistance()
+  if (dist(actor.pos, target.pos) <= stop) {
+    actor.aiTargetUid = null
+    actor.aiTargetPos = null
+    actor.aiAction = null
+    if (action) game.performAs(actor, action)
+  } else {
+    actor.aiTargetUid = target.uid
+    actor.aiTargetPos = null
+    actor.aiAction = action
+  }
+  return true
+}
+
+export function decide(game: Game, actor: Actor) {
+  if (actor.category !== 'companion' || actor.busy) return
+  if (game.state.mode === 'dungeon' && actor.inParty) {
+    setGoal(game, actor, 'ダンジョンに同行')
+    actor.aiAction = null
+    actor.aiTargetUid = null
+    actor.aiTargetPos = null
+    return
+  }
+  const chara = game.content.charas.get(actor.charaId)
+  if (!chara) return
+  const ai = pObj(chara, 'aiParams')
+  const num = (k: string) => (typeof ai[k] === 'number' ? (ai[k] as number) : 0)
+
+  const bladderToilet = nearest(game.buildingsWith('relief_bladder'), actor.pos)
+  if (actor.needs.bladder >= num('toiletBladder') && bladderToilet) {
+    go(game, actor, bladderToilet, `care:relief:bladder:${bladderToilet.uid}`, '小便器を使う')
+    return
+  }
+  const bowelToilet = nearest(game.buildingsWith('relief_bowels'), actor.pos)
+  if (actor.needs.bowels >= num('toiletBowels') && bowelToilet) {
+    go(game, actor, bowelToilet, `care:relief:bowels:${bowelToilet.uid}`, '大便器を使う')
+    return
+  }
+  if (actor.needs.thirst <= num('drinkBelowThirst')) {
+    if (game.canDrink(actor)) {
+      setGoal(game, actor, '清水を飲む')
+      actor.aiAction = null
+      actor.aiTargetUid = null
+      game.performAs(actor, 'drink')
+      return
+    }
+    const recipe = [...game.content.recipes.values()].find((r) => r.category === 'process_liquid')
+    const dirty = Object.entries(actor.water.contentsMl).some(([id, ml]) => {
+      const rec = game.content.consumables.get(id)
+      return ml > 0 && rec?.params.drinkable === false
+    })
+    if (dirty && recipe) {
+      const lit = nearest(
+        game.buildingsWith('boil').filter((e) => e.lit),
+        actor.pos,
+      )
+      if (lit) {
+        go(game, actor, lit, `craft:${recipe.id}:${lit.uid}`, '水を沸かす')
+        return
+      }
+      const station = nearest(game.buildingsWith('boil'), actor.pos)
+      if (station) {
+        const b = game.content.buildings.get(station.defId)
+        const fuel = b && typeof b.params.fuelItem === 'string' ? b.params.fuelItem : ''
+        if (fuel && countOf(actor.inventory, fuel) > 0) {
+          go(game, actor, station, `fuel:${station.uid}`, '焚火に薪をくべる')
+          return
+        }
+      }
+    }
+    const pond = nearest(game.objectsByCategory('water'), actor.pos)
+    const tool = game.content.tools.get(actor.water.toolId)
+    const room = tool ? pNum(tool, 'capacityMl') - waterTotal(actor.water.contentsMl) : 0
+    if (pond && room > 0) {
+      go(game, actor, pond, `collect:${pond.uid}`, '水を汲む')
+      return
+    }
+  }
+  if (actor.needs.hunger <= num('eatBelowHunger')) {
+    const food = bestFood(game.content, actor.inventory)
+    if (food) {
+      setGoal(game, actor, `${food.name}を食べる`)
+      actor.aiAction = null
+      actor.aiTargetUid = null
+      game.performAs(actor, `eat:${food.id}`)
+      return
+    }
+    let stashId = ''
+    let stashScore = -1
+    for (const s of game.state.stash) {
+      const sc = foodScore(game.content, s.id)
+      if (s.n > 0 && sc > stashScore) {
+        stashScore = sc
+        stashId = s.id
+      }
+    }
+    const stash = nearest(game.objectsByCategory('stash'), actor.pos)
+    if (stash && stashId) {
+      go(game, actor, stash, `stash_take:${stashId}`, '荷物から食べ物を取る')
+      return
+    }
+  }
+  if (actor.bodyTemp < num('warmBelowTemp')) {
+    const fire = nearest(
+      game.buildingsWith('heat').filter((e) => e.lit),
+      actor.pos,
+    )
+    if (fire) {
+      setGoal(game, actor, '焚火で暖を取る')
+      actor.aiAction = null
+      if (dist(actor.pos, fire.pos) <= game.arriveDistance()) {
+        actor.aiTargetUid = null
+      } else {
+        actor.aiTargetUid = fire.uid
+      }
+      actor.aiTargetPos = null
+      return
+    }
+  }
+  const night = isNight(game)
+  if ((actor.needs.fatigue >= num('sleepAboveFatigue') && night) || actor.needs.fatigue >= num('sleepEmergency')) {
+    const bed = nearest(
+      game.buildingsWith('sleep').filter((e) => !e.occupiedBy || e.occupiedBy === actor.id),
+      actor.pos,
+    )
+    if (bed) {
+      go(game, actor, bed, `care:sleep:bed:${bed.uid}`, 'ベッドで眠る')
+      return
+    }
+  }
+  if (actor.traumatized) {
+    if (dist(actor.pos, actor.home) > 1.5) {
+      setGoal(game, actor, '拠点に戻る')
+      actor.aiTargetPos = { ...actor.home }
+      actor.aiTargetUid = null
+      actor.aiAction = null
+    } else {
+      setGoal(game, actor, '拠点で待機')
+      actor.aiTargetPos = null
+      actor.aiTargetUid = null
+      actor.aiAction = null
+    }
+    return
+  }
+  setGoal(game, actor, 'プレイヤーに付く')
+  actor.aiTargetUid = game.player.id
+  actor.aiTargetPos = null
+  actor.aiAction = null
+}
