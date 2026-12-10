@@ -79,13 +79,12 @@
       "id": "sleep_bed",
       "name": "寝る",
       "category": "sleep",
-      "flavor": "ベッドで次の朝まで眠る。眠った本人の拉致またはトラウマが解ける。",
+      "flavor": "ベッドで次の朝まで眠る。眠った本人のトラウマが解ける。拉致された仲間はここにはいない。",
       "params": {
         "mode": "bed",
         "untilHour": 6,
         "requiresBuildingFunction": "sleep",
         "fatiguePerHour": -40,
-        "clearsAbducted": true,
         "clearsTrauma": true
       }
     }

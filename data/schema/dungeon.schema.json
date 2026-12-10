@@ -32,7 +32,18 @@
             "campMinutes": { "type": "number", "minimum": 0 },
             "campFatigueDelta": { "type": "number" },
             "tierJitter": { "type": "integer", "minimum": 0 },
-            "statGrowth": { "type": "number", "minimum": 0 }
+            "statGrowth": { "type": "number", "minimum": 0 },
+            "rescue": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "name", "mark", "enemyId"],
+              "properties": {
+                "id": { "type": "string", "minLength": 1 },
+                "name": { "type": "string", "minLength": 1 },
+                "mark": { "type": "string", "minLength": 1, "maxLength": 1 },
+                "enemyId": { "type": "string", "minLength": 1 }
+              }
+            }
           }
         }
       }

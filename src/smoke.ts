@@ -46,6 +46,55 @@ function hasLog(g: Game, text: string): boolean {
   return g.state.log.some((l) => l.msg.includes(text))
 }
 
+function walkTo(g: Game, tx: number, ty: number) {
+  const dirs = ['n', 'e', 's', 'w'] as const
+  const dx = [0, 1, 0, -1]
+  const dy = [-1, 0, 1, 0]
+  const d0 = g.state.dungeon
+  if (!d0) return
+  const start = `${d0.x},${d0.y}`
+  const prev = new Map<string, string | null>([[start, null]])
+  const queue: [number, number][] = [[d0.x, d0.y]]
+  while (queue.length) {
+    const [x, y] = queue.shift()!
+    if (x === tx && y === ty) break
+    const cell = d0.cells[y][x]
+    for (let i = 0; i < 4; i++) {
+      if (!cell.open[dirs[i]]) continue
+      const nx = x + dx[i]
+      const ny = y + dy[i]
+      const key = `${nx},${ny}`
+      if (prev.has(key)) continue
+      prev.set(key, `${x},${y}`)
+      queue.push([nx, ny])
+    }
+  }
+  const path: [number, number][] = []
+  let cur: string | null = `${tx},${ty}`
+  if (!prev.has(cur)) throw new Error(`no path to ${tx},${ty}`)
+  while (cur && cur !== start) {
+    const [x, y] = cur.split(',').map(Number)
+    path.push([x, y])
+    cur = prev.get(cur) ?? null
+  }
+  path.reverse()
+  for (const [x, y] of path) {
+    if (g.state.combat) return
+    const here = g.state.dungeon
+    if (!here) return
+    let dir = 0
+    for (let i = 0; i < 4; i++) if (here.x + dx[i] === x && here.y + dy[i] === y) dir = i
+    const turns = (dir - here.dir + 4) % 4
+    if (turns === 1) g.perform('dungeon_right')
+    else if (turns === 3) g.perform('dungeon_left')
+    else if (turns === 2) {
+      g.perform('dungeon_right')
+      g.perform('dungeon_right')
+    }
+    g.perform('dungeon_forward')
+  }
+}
+
 function readRaw(): { raws: RawFile[]; schemas: RawFile[] } {
   const dir = path.resolve('data')
   const raws = DATA_FILES.map((spec) => ({
@@ -462,28 +511,49 @@ function main() {
   near(g, 'cave_mouth')
   g.perform('enter_cave')
   check(g.companion.inParty, 'companion joins again')
+  const hungerHeld = 77
+  g.setNeed('companion', 'hunger', hungerHeld)
   g.forceDefeat()
   check(live().mode === 'field', 'defeat returns to field')
-  check(live().flags.playerAbducted, 'abducted flag')
-  check(g.companion.traumatized, 'companion traumatized')
-  check(!g.companion.inParty, 'traumatized companion is not in the party')
+  check(!live().flags.playerAbducted, 'player is not abducted')
+  check(g.player.traumatized, 'player defeat is trauma')
+  check(g.companion.abducted, 'companion is abducted')
+  check(!g.companion.inParty, 'abducted companion leaves the party')
+  check(!g.companion.traumatized, 'abduction is not trauma')
+  check(hasLog(g, 'フィールドから消えた'), 'abduction is visible in the log')
+  g.advance(30)
+  check(g.companion.needs.hunger === hungerHeld, `abducted companion is not simulated ${g.companion.needs.hunger}`)
   near(g, 'cave_mouth')
   g.perform('enter_cave')
-  check(live().mode === 'field', 'abducted player cannot enter')
-  check(hasLog(g, '連れ去られた'), 'abduction is visible in the log')
+  check(live().mode === 'dungeon', 'traumatized player can still enter')
+  const rescue = live().dungeon?.rescue
+  check(!!rescue && !rescue.done, `rescue cell ${(rescue?.x ?? -1)},${rescue?.y ?? -1}`)
+  check(hasLog(g, `救出地点`), 'rescue cell is logged')
+  check(!g.companion.inParty, 'abducted companion does not rejoin on entry')
+  g.queueRolls(Array.from({ length: 80 }, () => 0.99))
+  walkTo(g, rescue!.x, rescue!.y)
+  const fight = live().combat
+  check(fight?.rescue === true, 'entering the rescue cell starts its fight')
+  if (fight) fight.enemyHp = 1
+  g.queueRolls([0.99])
+  g.perform('combat_fight')
+  check(!g.companion.abducted && g.companion.inParty, 'winning the rescue returns the companion')
+  check(hasLog(g, '救出し'), 'rescue is logged')
+  g.leaveDungeon(true)
+  check(live().mode === 'field', 'leave after rescue')
 
   g.teleport('player', bed.pos.x + 0.5, bed.pos.z, 0)
   g.setHour(22)
   g.setNeed('player', 'hunger', 90)
   g.setNeed('player', 'thirst', 90)
   g.setNeed('player', 'bladder', 5)
-  g.setNeed('companion', 'hunger', 90)
-  g.setNeed('companion', 'thirst', 90)
-  g.setNeed('companion', 'bladder', 5)
-  g.setNeed('companion', 'bowels', 5)
+  g.setNeed('player', 'bowels', 5)
   g.perform(`care:sleep:bed:${bed.uid}`)
   g.advance(520)
-  check(!live().flags.playerAbducted, 'bed sleep clears abduction')
+  check(!g.player.traumatized, 'bed sleep clears player trauma')
+  check(!g.companion.abducted, 'bed sleep does not re-abduct or clear a finished rescue')
+  g.companion.traumatized = true
+  g.companion.inParty = false
   g.teleport('companion', bed.pos.x + 0.4, bed.pos.z)
   g.setHour(22)
   g.setNeed('companion', 'hunger', 90)

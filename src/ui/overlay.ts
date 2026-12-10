@@ -37,8 +37,11 @@ export class Overlay {
     const banner = document.getElementById('banner')
     if (banner) {
       const lines: string[] = []
-      if (game.state.flags.playerAbducted) lines.push('連れ去られた — ベッドで眠ると回復')
-      for (const c of game.companions) if (c.traumatized) lines.push(`${c.name}はトラウマ — 拠点から出られない`)
+      if (game.player.traumatized) lines.push('トラウマ — ベッドで眠ると回復')
+      for (const c of game.companions) {
+        if (c.abducted) lines.push(`${c.name}は連れ去られた — ダンジョンの救出地点`)
+        else if (c.traumatized) lines.push(`${c.name}はトラウマ — 拠点から出られない`)
+      }
       banner.textContent = lines.join(' / ')
     }
     this.updateHud()
@@ -131,7 +134,9 @@ export class Overlay {
       if (btn) (btn as HTMLButtonElement).style.outline = on ? '1px solid #d5c07a' : ''
     }
     const flags = document.getElementById('dyn-flags')
-    if (flags) flags.textContent = `拉致 ${snap.flags.playerAbducted ? 'YES' : 'no'}　トラウマ ${snap.flags.traumatized.join(',') || 'no'}`
+    const taken = snap.actors.filter((a) => a.abducted).map((a) => a.name)
+      const rescue = snap.dungeon?.rescue && !snap.dungeon.rescue.done ? `　救出 (${snap.dungeon.rescue.x},${snap.dungeon.rescue.y})` : ''
+      if (flags) flags.textContent = `拉致 ${taken.join(',') || 'no'}${rescue}　トラウマ ${snap.flags.traumatized.join(',') || 'no'}`
     for (const id of ['player', 'companion']) {
       const actor = snap.actors.find((a) => a.id === id)
       const host = document.getElementById(`dyn-${id}`)
@@ -162,11 +167,27 @@ export class Overlay {
     const extra = document.getElementById('dyn-extra')
     if (extra) {
       const stash = snap.stash.map((s) => `${game.itemName(s.id)}x${s.n}`).join(', ') || '空'
+      const rescueLine = snap.dungeon?.rescue
+        ? `\n救出 ${snap.dungeon.rescue.name} (${snap.dungeon.rescue.x},${snap.dungeon.rescue.y}) ${snap.dungeon.rescue.done ? '済' : '未'}`
+        : ''
       const dung = snap.dungeon
-        ? `${snap.dungeon.floor}階 ティア${snap.dungeon.tier}（揺れ${snap.dungeon.jitter}） 地形:${snap.dungeon.landscapeName}\n候補 ${snap.dungeon.eligible.map((m) => `${m.name} HP${m.hp}/攻${m.attack}`).join('、') || 'なし'}\n未解禁 ${snap.dungeon.locked.map((m) => `${m.name}≥T${m.tierMin}`).join('、') || 'なし'}\n${snap.dungeon.dir} (${snap.dungeon.x},${snap.dungeon.y}) ${snap.dungeon.phase}\n${snap.dungeon.map.join('\n')}`
+        ? `${snap.dungeon.floor}階 ティア${snap.dungeon.tier}（揺れ${snap.dungeon.jitter}） 地形:${snap.dungeon.landscapeName}\n候補 ${snap.dungeon.eligible.map((m) => `${m.name} HP${m.hp}/攻${m.attack}`).join('、') || 'なし'}\n未解禁 ${snap.dungeon.locked.map((m) => `${m.name}≥T${m.tierMin}`).join('、') || 'なし'}\n${snap.dungeon.dir} (${snap.dungeon.x},${snap.dungeon.y}) ${snap.dungeon.phase}${rescueLine}`
         : '（フィールド）'
       const combat = snap.combat ? `\n戦闘 ${snap.combat.enemyName} HP ${snap.combat.enemyHp}/${snap.combat.enemyMax} 攻${snap.combat.enemyAttack} 防${snap.combat.enemyDefense}` : ''
       extra.innerHTML = `荷物: ${esc(stash)}<pre>${esc(dung + combat)}</pre>`
+    }
+    const map = document.getElementById('minimap')
+    const top = document.getElementById('topbar')
+    if (map) {
+      if (snap.dungeon && snap.mode === 'dungeon') {
+        map.hidden = false
+        map.textContent = snap.dungeon.map.join('\n')
+        if (top) top.style.left = `${map.offsetWidth + 16}px`
+      } else {
+        map.hidden = true
+        map.textContent = ''
+        if (top) top.style.left = '8px'
+      }
     }
     const pause = document.querySelector('button[data-cmd="pause"]')
     if (pause) pause.textContent = snap.paused ? '再開' : '停止'

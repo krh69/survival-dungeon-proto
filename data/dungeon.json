@@ -16,7 +16,13 @@
         "campMinutes": 60,
         "campFatigueDelta": -25,
         "tierJitter": 1,
-        "statGrowth": 0.12
+        "statGrowth": 0.12,
+        "rescue": {
+          "id": "companion_rescue",
+          "name": "救出",
+          "mark": "R",
+          "enemyId": "goblin"
+        }
       }
     }
   ]

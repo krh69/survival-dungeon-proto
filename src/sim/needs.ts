@@ -316,10 +316,6 @@ export function applyCare(game: Game, actor: Actor, care: Rec) {
       if (typeof add === 'number') changeNeed(game, actor, rec.id, add, 'add', care.name)
     }
   }
-  if (care.params.clearsAbducted === true && actor.category === 'avatar' && game.state.flags.playerAbducted) {
-    game.state.flags.playerAbducted = false
-    game.log('transition', `${actor.name}は休息で拉致状態から回復した`)
-  }
   if (care.params.clearsTrauma === true && actor.traumatized) {
     actor.traumatized = false
     game.log('transition', `${actor.name}のトラウマが和らいだ`)

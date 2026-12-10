@@ -47,6 +47,7 @@ export interface Actor {
   aiTargetPos: Vec3 | null
   inParty: boolean
   traumatized: boolean
+  abducted: boolean
   attackCd: number
   moveMul: number
   detectionMul: number
@@ -84,6 +85,7 @@ export interface Cell {
   checked: boolean
   stairs: boolean
   start: boolean
+  rescue: boolean
 }
 
 export interface DungeonState {
@@ -118,6 +120,7 @@ export interface DungeonState {
   prevX: number
   prevY: number
   phase: 'explore' | 'combat'
+  rescue: { x: number; y: number; id: string; name: string; mark: string; done: boolean } | null
 }
 
 export interface CombatState {
@@ -135,6 +138,7 @@ export interface CombatState {
   magicName: string | null
   round: number
   defending: boolean
+  rescue: boolean
 }
 
 export interface LogEntry {

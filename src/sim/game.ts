@@ -4,7 +4,7 @@ import { decide } from './ai'
 import { canonicalEdge, cellOf, shelterSets } from './shelter'
 import { strike } from './combat'
 import { DIR_JA, DIRS, DX, DY, generateMaze, OPP } from './dungeon'
-import { pickFrom, rollFloor } from './monsters'
+import { mixSeed, pickFrom, rollFloor, scaleMonster } from './monsters'
 import { addItems, bestFood, countOf, removeItems, stackMaxOf, waterTotal } from './items'
 import {
   ambientTemp,
@@ -23,7 +23,7 @@ import {
   tuningRec,
 } from './needs'
 import { Rng } from './rng'
-import type { Action, Actor, Busy, DirName, Entity, GameState, Vec3 } from './types'
+import type { Action, Actor, Busy, Cell, DirName, Entity, GameState, Vec3 } from './types'
 
 function dist(a: Vec3, b: Vec3): number {
   return Math.hypot(a.x - b.x, a.z - b.z)
@@ -139,6 +139,7 @@ export class Game {
       if (actor.busy) actor.busy.remainingMin -= dmins
     }
     for (const actor of this.state.actors) {
+      if (actor.abducted) continue
       driftActor(this, actor, dmins)
       this.checkCollapse(actor, 'drift')
       this.wakeIfDanger(actor)
@@ -166,8 +167,7 @@ export class Game {
     if (actor.busy) this.cancelBusy(actor)
     const chara = this.content.charas.get(actor.charaId)
     if (!chara) return
-    let speed = pNum(chara, 'speed') * actor.moveMul
-    if (this.state.flags.playerAbducted) speed *= pNum(tuningRec(this.content, 'penalty'), 'abductedMoveMul')
+    const speed = pNum(chara, 'speed') * actor.moveMul
     const limit = pNum(tuningRec(this.content, 'field'), 'worldClamp')
     const nx = clamp(actor.pos.x + (dx / len) * speed * dt, -limit, limit)
     const nz = clamp(actor.pos.z + (dz / len) * speed * dt, -limit, limit)
@@ -697,6 +697,7 @@ export class Game {
         busy: actor.busy?.label ?? null,
         inParty: actor.inParty,
         traumatized: actor.traumatized,
+        abducted: actor.abducted,
         moveMul: round(actor.moveMul),
         detectionMul: round(actor.detectionMul),
       }
@@ -711,7 +712,7 @@ export class Game {
       epoch: this.state.epoch,
       flags: {
         playerAbducted: this.state.flags.playerAbducted,
-        traumatized: this.companions.filter((c) => c.traumatized).map((c) => c.id),
+        traumatized: [this.player, ...this.companions].filter((c) => c.traumatized).map((c) => c.id),
       },
       actors: this.state.actors.map(packActor),
       entities: this.state.entities.map((e) => ({
@@ -750,6 +751,7 @@ export class Game {
             y: d.y,
             dir: DIR_JA[d.dir],
             phase: d.phase,
+            rescue: d.rescue ? { ...d.rescue } : null,
             map: dungeonMap(d),
           }
         : null,
@@ -877,6 +879,7 @@ export class Game {
       aiTargetPos: null,
       inParty: false,
       traumatized: false,
+      abducted: false,
       attackCd: 0,
       moveMul: 1,
       detectionMul: 1,
@@ -963,7 +966,7 @@ export class Game {
 
   private tickNpcMove(dmins: number) {
     for (const actor of this.companions) {
-      if (actor.busy) continue
+      if (actor.abducted || actor.busy) continue
       if (this.state.mode === 'dungeon' && actor.inParty) continue
       const target = this.aiPoint(actor)
       if (!target) continue
@@ -1002,24 +1005,38 @@ export class Game {
     if (this.collapseLock) return
     const reason = collapseReason(this, actor)
     if (!reason) return
-    if (actor.category === 'avatar') this.abduct(`${via}:${reason}`)
+    if (actor.category === 'avatar') this.defeatPlayer(`${via}:${reason}`)
+    else if (actor.inParty && this.state.mode === 'dungeon') this.abductCompanion(actor, `${via}:${reason}`)
     else this.trauma(actor, `${via}:${reason}`)
   }
 
-  private abduct(reason: string) {
+  private defeatPlayer(reason: string) {
     if (this.collapseLock) return
-    if (this.state.flags.playerAbducted && this.player.hp > 0) return
+    if (this.player.traumatized && this.player.hp > 0) return
     this.collapseLock = true
-    const party = this.companions.filter((c) => c.inParty)
-    this.state.flags.playerAbducted = true
-    for (const c of party) this.trauma(c, '同行中の敗北')
+    const party = this.companions.filter((c) => c.inParty && !c.abducted)
+    this.state.flags.playerAbducted = false
+    this.player.traumatized = true
     this.player.busy = null
     this.leaveDungeon(false)
     this.restoreVitals(this.player)
     this.player.pos = { ...this.player.home }
     this.player.yaw = 0
-    this.log('transition', `敗北（${reason}）: ${this.player.name}は連れ去られた`)
+    this.log('transition', `敗北（${reason}）: ${this.player.name}はトラウマを負った`)
+    for (const c of party) this.abductCompanion(c, '同行中の敗北')
     this.collapseLock = false
+  }
+
+  private abductCompanion(actor: Actor, reason: string) {
+    if (actor.abducted) return
+    actor.abducted = true
+    actor.traumatized = false
+    actor.inParty = false
+    actor.busy = null
+    actor.aiAction = null
+    actor.aiTargetUid = null
+    actor.aiTargetPos = null
+    this.log('transition', `${actor.name}は連れ去られ、フィールドから消えた（${reason}）`)
   }
 
   private trauma(actor: Actor, reason: string) {
@@ -1259,7 +1276,6 @@ export class Game {
 
   private enterCave(actor: Actor) {
     if (actor.category !== 'avatar') return
-    if (this.state.flags.playerAbducted) return this.fail('連れ去られた状態では洞窟に入れない。ベッドで眠ると戻れる')
     const cave = this.objectsByCategory('cave').find((e) => this.near(actor, e.pos))
     if (!cave) return this.fail('洞窟が遠い')
     this.state.mode = 'dungeon'
@@ -1267,7 +1283,10 @@ export class Game {
     this.log('transition', `モード切替 フィールド → ダンジョン（${this.floorRec().name} / seed ${this.state.seed}）`)
     for (const c of this.companions) {
       const ch = this.content.charas.get(c.charaId)
-      if (!ch || c.traumatized || ch.params.joinExpedition === false) {
+      if (c.abducted) {
+        c.inParty = false
+        this.log('ai', `${c.name}は連れ去られたまま戻らない`)
+      } else if (!ch || c.traumatized || ch.params.joinExpedition === false) {
         c.inParty = false
         this.log('ai', `${c.name}は拠点に残る`)
       } else {
@@ -1376,6 +1395,10 @@ export class Game {
     const d = this.state.dungeon
     if (!d) return
     const cell = d.cells[d.y][d.x]
+    if (cell.rescue && d.rescue && !d.rescue.done) {
+      this.startRescueCombat()
+      return
+    }
     if (cell.checked || cell.start || cell.stairs) return
     cell.checked = true
     const det = this.partyDetection()
@@ -1415,6 +1438,7 @@ export class Game {
       magicName: enemy.magicName,
       round: 1,
       defending: false,
+      rescue: false,
     }
     d.phase = 'combat'
     const bits = [
@@ -1422,6 +1446,64 @@ export class Game {
       enemy.magicName ? `魔法${enemy.magicName}+${enemy.magicPower}` : '',
     ].filter(Boolean).join(' ')
     this.log('combat', `${enemy.name}が現れた ティア${d.tier} ${d.landscapeName} HP${enemy.hp} 攻撃${enemy.attack} 防御${enemy.defense} 命中${enemy.hitBonus}${bits ? ' ' + bits : ''}`)
+  }
+
+  private startRescueCombat() {
+    const d = this.state.dungeon
+    const spec = this.rescueSpec()
+    if (!d || !d.rescue || !spec || this.state.combat) return
+    const npc = this.content.charas.get(spec.enemyId)
+    const enemy = npc ? scaleMonster(this.content, npc, d.tier) : null
+    if (!enemy) {
+      this.log('combat', `救出の敵 ${spec.enemyId} がデータにない`)
+      return
+    }
+    this.state.combat = {
+      enemyId: enemy.id,
+      enemyName: enemy.name,
+      enemyHp: enemy.hp,
+      enemyMax: enemy.hp,
+      enemyAttack: enemy.attack,
+      enemyDefense: enemy.defense,
+      enemyHitBonus: enemy.hitBonus,
+      enemyImage: enemy.image,
+      attackMul: enemy.attackMul,
+      skillName: enemy.skillName,
+      magicPower: enemy.magicPower,
+      magicName: enemy.magicName,
+      round: 1,
+      defending: false,
+      rescue: true,
+    }
+    d.phase = 'combat'
+    this.log('combat', `${d.rescue.name}: ${enemy.name}が現れた (${d.rescue.x},${d.rescue.y})`)
+  }
+
+  private rescueSpec(): { id: string; name: string; mark: string; enemyId: string } | null {
+    const raw = this.floorRec().params.rescue
+    if (!raw || typeof raw !== 'object') return null
+    const rec = raw as { id?: unknown; name?: unknown; mark?: unknown; enemyId?: unknown }
+    if (typeof rec.id !== 'string' || typeof rec.name !== 'string' || typeof rec.enemyId !== 'string') return null
+    const mark = typeof rec.mark === 'string' && rec.mark.length === 1 ? rec.mark : 'R'
+    return { id: rec.id, name: rec.name, mark, enemyId: rec.enemyId }
+  }
+
+  private placeRescue(cells: Cell[][], floor: number) {
+    const spec = this.rescueSpec()
+    if (!spec || !this.companions.some((c) => c.abducted)) return null
+    const options: [number, number][] = []
+    for (let y = 0; y < cells.length; y++) {
+      for (let x = 0; x < cells[y].length; x++) {
+        if (cells[y][x].start || cells[y][x].stairs) continue
+        options.push([x, y])
+      }
+    }
+    if (!options.length) return null
+    const rng = new Rng(mixSeed(this.state.seed, floor, 3))
+    const [x, y] = options[Math.floor(rng.next() * options.length)]
+    cells[y][x].rescue = true
+    this.log('combat', `救出地点 ${floor}階 (${x},${y}) ${spec.name}`)
+    return { x, y, id: spec.id, name: spec.name, mark: spec.mark, done: false }
   }
 
   private dungeonCamp() {
@@ -1474,6 +1556,7 @@ export class Game {
     const w = pNum(rules, 'width')
     const h = pNum(rules, 'height')
     const cells = generateMaze(rolled.mazeSeed, w, h)
+    const rescue = this.placeRescue(cells, rolled.floor)
     let x = 0
     let y = 0
     if (landing === 'up') {
@@ -1519,6 +1602,7 @@ export class Game {
       prevX: x,
       prevY: y,
       phase: 'explore',
+      rescue,
     }
     this.log('combat', `${rolled.floor}階 ティア${rolled.tier}（階${rolled.floor} 揺れ${rolled.jitter >= 0 ? '+' : ''}${rolled.jitter}） 地形:${rolled.landscapeName}`)
     const lines = rolled.eligible.map((m) => `${m.name} HP${m.hp} 攻${m.attack} 防${m.defense} 命中${m.hitBonus}`)
@@ -1632,8 +1716,19 @@ export class Game {
       d.phase = 'explore'
       d.cells[d.y][d.x].checked = true
     }
+    const rescue = combat?.rescue === true
     this.state.combat = null
     this.log('combat', `${name}を倒した`)
+    if (rescue) {
+      if (d?.rescue) d.rescue.done = true
+      for (const c of this.companions) {
+        if (!c.abducted) continue
+        c.abducted = false
+        c.traumatized = false
+        c.inParty = true
+        this.log('transition', `${c.name}を救出し、同行に戻った`)
+      }
+    }
     if (!enemy) return
     for (const y of stacks(enemy, 'drops')) {
       const added = addItems(this.player.inventory, y.id, y.n, stackMaxOf(this.content, y.id))
@@ -1781,7 +1876,9 @@ function dungeonMap(d: NonNullable<GameState['dungeon']>): string[] {
     let line = ''
     for (let x = 0; x < d.width; x++) {
       const cell = d.cells[y][x]
+      const rescueHere = d.rescue && !d.rescue.done && x === d.rescue.x && y === d.rescue.y
       if (x === d.x && y === d.y) line += '@'
+      else if (rescueHere) line += d.rescue?.mark || 'R'
       else if (cell.stairs) line += '>'
       else if (cell.start) line += 'S'
       else if (cell.checked) line += '.'

@@ -22,6 +22,13 @@
       #dyn-status { font-size: 12px; line-height: 1.4; }
       #hud { position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; flex-direction: column; gap: 6px;
         pointer-events: none; z-index: 3; }
+      #minimap {
+        --minimap-alpha: 0.3;
+        position: absolute; left: 8px; top: 8px; z-index: 4; margin: 0; padding: 8px 10px;
+        background: rgba(0, 0, 0, var(--minimap-alpha)); color: #f3f0e4;
+        font: 14px/1.15 ui-monospace, monospace; letter-spacing: 0.12em; pointer-events: none; white-space: pre;
+      }
+      #minimap[hidden] { display: none; }
       #topbar { position: absolute; left: 8px; top: 8px; z-index: 3; background: rgba(0,0,0,.45);
         padding: 6px 8px; border-radius: 6px; font-size: 13px; max-width: 70%; }
       #banner { position: absolute; left: 8px; top: 72px; z-index: 3; color: #ffb4a8; font-weight: 700; text-shadow: 0 1px 2px #000; }
@@ -62,6 +69,7 @@
   <body>
     <div id="layout">
       <div id="view">
+        <pre id="minimap" hidden></pre>
         <div id="topbar"></div>
         <div id="runstate" class="running">2倍速</div>
         <div id="clockbox">

@@ -45,7 +45,7 @@ function go(game: Game, actor: Actor, target: Entity, action: string | null, goa
 }
 
 export function decide(game: Game, actor: Actor) {
-  if (actor.category !== 'companion' || actor.busy) return
+  if (actor.category !== 'companion' || actor.busy || actor.abducted) return
   if (game.state.mode === 'dungeon' && actor.inParty) {
     setGoal(game, actor, 'ダンジョンに同行')
     actor.aiAction = null

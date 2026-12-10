@@ -18,6 +18,7 @@ export function generateMaze(seed: number, w: number, h: number): Cell[][] {
         checked: x === 0 && y === 0,
         stairs: false,
         start: x === 0 && y === 0,
+        rescue: false,
       }
     }
   }

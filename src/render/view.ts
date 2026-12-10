@@ -314,13 +314,14 @@ function dispose(obj: THREE.Object3D) {
 function collect(game: Game): Draw[] {
   const out: Draw[] = []
   for (const actor of game.state.actors) {
+    if (actor.abducted) continue
     if (game.state.mode === 'dungeon' && actor.inParty) continue
     const rec = game.content.charas.get(actor.charaId)
     out.push({
       uid: `actor:${actor.id}`,
       shape: str(rec?.params.shape, 'capsule'),
       color: str(rec?.params.color, '#888'),
-      label: actor.name + (actor.traumatized ? '（トラウマ）' : '') + (actor.category === 'avatar' && game.state.flags.playerAbducted ? '（拉致）' : ''),
+      label: actor.name + (actor.traumatized ? '（トラウマ）' : ''),
       x: actor.pos.x,
       y: 0,
       z: actor.pos.z,
