@@ -178,6 +178,7 @@ export function buildContent(raws: RawFile[], schemas: RawFile[]): Content {
     tuning,
     care,
     livestock,
+    imageWarnings: [],
   }
 
   if (!schemaFailed) crossCheck(content, errors)
@@ -340,8 +341,8 @@ function crossCheck(c: Content, errors: DataError[]) {
     if (typeof id === 'string' && !c.debuffs.has(id)) errors.push(err('care.json', `applyDebuff が未知です: ${id}`, rec.id))
     const fn = rec.params.requiresBuildingFunction
     if (typeof fn === 'string' && !fnSet.has(fn)) errors.push(err('care.json', `requiresBuildingFunction を持つ建物がありません: ${fn}`, rec.id))
-    if (typeof rec.params.minutes !== 'number' && typeof rec.params.untilHour !== 'number') {
-      errors.push(err('care.json', 'minutes か untilHour が必要です', rec.id))
+    if (typeof rec.params.minutes !== 'number' && typeof rec.params.untilHour !== 'number' && typeof rec.params.fatiguePerHour !== 'number') {
+      errors.push(err('care.json', 'minutes か untilHour か fatiguePerHour が必要です', rec.id))
     }
   }
   for (const req of REQUIRED_CARE) {

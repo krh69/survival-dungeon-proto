@@ -125,7 +125,7 @@ export class Overlay {
         : `${snap.clock.label}　${snap.mode}　${shelter}　${weather}　seed ${snap.seed}`
     }
     for (const [cmd, on] of [
-      ['pause', snap.paused],
+      ['pause', snap.paused || (!snap.paused && snap.timeScale === 1)],
       ['x2', !snap.paused && snap.timeScale === 2],
       ['x3', !snap.paused && snap.timeScale === 3],
       ['x4', !snap.paused && snap.timeScale === 4],
@@ -190,7 +190,7 @@ export class Overlay {
       }
     }
     const pause = document.querySelector('button[data-cmd="pause"]')
-    if (pause) pause.textContent = snap.paused ? '再開' : '停止'
+    if (pause) pause.textContent = snap.paused ? '再生' : '停止'
     this.fillLog()
   }
 
@@ -318,7 +318,12 @@ export class Overlay {
     else if (cmd === 'deer') game.reviveDeer()
     else if (cmd === 'ambush') game.forceAmbush()
     else if (cmd === 'defeat') game.forceDefeat()
-    else if (cmd === 'pause') game.setPaused(!game.state.paused)
+    else if (cmd === 'pause') {
+      if (game.state.paused) {
+        game.setPaused(false)
+        game.setTimeScale(1)
+      } else game.setPaused(true)
+    }
     else if (cmd === 'x2' || cmd === 'x3' || cmd === 'x4') {
       game.setPaused(false)
       game.setTimeScale(Number(cmd.slice(1)))

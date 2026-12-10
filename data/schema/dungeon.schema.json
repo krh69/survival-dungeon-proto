@@ -33,6 +33,7 @@
             "campFatigueDelta": { "type": "number" },
             "tierJitter": { "type": "integer", "minimum": 0 },
             "statGrowth": { "type": "number", "minimum": 0 },
+            "unidentifiedChance": { "type": "number", "minimum": 0, "maximum": 1 },
             "rescue": {
               "type": "object",
               "additionalProperties": false,

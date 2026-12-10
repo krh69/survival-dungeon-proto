@@ -55,6 +55,20 @@
       }
     },
     {
+      "id": "tune_abduction",
+      "name": "拉致",
+      "category": "abduction",
+      "flavor": "プレイヤーが負けたとき、女の仲間は必ず、男の仲間は確率で連れ去られる。",
+      "params": {
+        "femaleOnPlayerLoss": 1,
+        "maleOnPlayerLoss": 0.5,
+        "traumaIfDowned": 0.55,
+        "downedTargetChance": 0.5,
+        "abductDownedRetarget": 0.4,
+        "captiveHpRatio": 0.2
+      }
+    },
+    {
       "id": "tune_regen",
       "name": "自然回復",
       "category": "regen",

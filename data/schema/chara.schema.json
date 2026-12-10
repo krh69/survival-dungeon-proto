@@ -72,7 +72,7 @@
               "params": {
                 "type": "object",
                 "additionalProperties": true,
-                "required": ["hp", "speed", "shape", "color", "ai", "hostile", "huntable", "defense", "unarmedAttack", "unarmedHitBonus", "bodyTemp", "joinExpedition", "aiParams", "inventory", "water"],
+                "required": ["hp", "speed", "shape", "color", "ai", "hostile", "huntable", "defense", "unarmedAttack", "unarmedHitBonus", "bodyTemp", "sex", "joinExpedition", "aiParams", "inventory", "water"],
                 "properties": {
                   "hp": { "type": "number", "exclusiveMinimum": 0 },
                   "speed": { "type": "number", "minimum": 0 },
@@ -85,12 +85,13 @@
                   "unarmedAttack": { "type": "number" },
                   "unarmedHitBonus": { "type": "number" },
                   "bodyTemp": { "type": "number" },
+                  "sex": { "type": "string", "enum": ["female", "male"] },
                   "joinExpedition": { "type": "boolean" },
                   "needs": { "type": "object", "additionalProperties": { "type": "number" } },
                   "aiParams": {
                     "type": "object",
                     "additionalProperties": false,
-                    "required": ["eatBelowHunger", "drinkBelowThirst", "sleepAboveFatigue", "sleepEmergency", "toiletBladder", "toiletBowels", "warmBelowTemp", "followDistance", "washBelowCleanliness", "washFullBelowCleanliness"],
+                    "required": ["eatBelowHunger", "drinkBelowThirst", "sleepAboveFatigue", "sleepEmergency", "toiletBladder", "toiletBowels", "warmBelowTemp", "followDistance", "washBelowCleanliness", "washFullBelowCleanliness", "idleSleepFatigue"],
                     "properties": {
                       "eatBelowHunger": { "type": "number" },
                       "drinkBelowThirst": { "type": "number" },
@@ -101,7 +102,8 @@
                       "warmBelowTemp": { "type": "number" },
                       "followDistance": { "type": "number", "minimum": 0 },
                       "washBelowCleanliness": { "type": "number" },
-                      "washFullBelowCleanliness": { "type": "number" }
+                      "washFullBelowCleanliness": { "type": "number" },
+                      "idleSleepFatigue": { "type": "number" }
                     }
                   },
                   "inventory": { "type": "array", "items": { "$ref": "#/$defs/stack" } },

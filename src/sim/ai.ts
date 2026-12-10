@@ -44,8 +44,20 @@ function go(game: Game, actor: Actor, target: Entity, action: string | null, goa
   return true
 }
 
+function idleLine(actor: Actor): boolean {
+  return actor.busy?.kind === 'care' && actor.busy.payload.mode === 'idle'
+}
+
 export function decide(game: Game, actor: Actor) {
-  if (actor.category !== 'companion' || actor.busy || actor.abducted) return
+  if (actor.category !== 'companion' || actor.abducted) return
+  if (actor.busy) {
+    if (!idleLine(actor)) return
+    if ((actor.needs.fatigue ?? 0) <= 0) {
+      game.yieldBusy(actor, `${actor.name}は疲労が取れて起きた`)
+    } else if (urgent(game, actor)) {
+      game.yieldBusy(actor, `${actor.name}は用事があって目を覚ました`)
+    } else return
+  }
   if (game.state.mode === 'dungeon' && actor.inParty) {
     setGoal(game, actor, 'ダンジョンに同行')
     actor.aiAction = null
@@ -134,20 +146,30 @@ export function decide(game: Game, actor: Actor) {
     }
   }
   if (actor.bodyTemp < num('warmBelowTemp')) {
-    const fire = nearest(
-      game.buildingsWith('heat').filter((e) => e.lit),
-      actor.pos,
-    )
+    if (game.isIndoors(actor.pos)) {
+      setGoal(game, actor, '屋内で暖を取る')
+      actor.aiAction = null
+      actor.aiTargetUid = null
+      actor.aiTargetPos = null
+      return
+    }
+    const indoors = game.nearestIndoor(actor.pos)
+    const fire = nearest(game.buildingsWith('heat').filter((e) => e.lit), actor.pos)
+    const indoorDist = indoors ? dist(actor.pos, indoors) : Infinity
+    const fireDist = fire ? dist(actor.pos, fire.pos) : Infinity
+    if (indoors && indoorDist <= fireDist) {
+      setGoal(game, actor, '屋内へ向かう（暖を取る）')
+      actor.aiAction = null
+      actor.aiTargetUid = null
+      actor.aiTargetPos = indoors
+      return
+    }
     if (fire) {
-      const nearFire = dist(actor.pos, fire.pos) <= game.arriveDistance()
+      const nearFire = fireDist <= game.arriveDistance()
       setGoal(game, actor, nearFire ? '焚火で暖を取る' : `${fire.name}へ向かう（暖を取る）`)
       actor.aiAction = null
-      if (nearFire) {
-        actor.aiTargetUid = null
-      } else {
-        actor.aiTargetUid = fire.uid
-      }
       actor.aiTargetPos = null
+      actor.aiTargetUid = nearFire ? null : fire.uid
       return
     }
   }
@@ -170,6 +192,23 @@ export function decide(game: Game, actor: Actor) {
       return
     }
   }
+  if (actor.traumatized && dist(actor.pos, actor.home) > 1.5) {
+    setGoal(game, actor, '拠点に戻る')
+    actor.aiTargetPos = { ...actor.home }
+    actor.aiTargetUid = null
+    actor.aiAction = null
+    return
+  }
+  if ((actor.needs.fatigue ?? 0) >= num('idleSleepFatigue')) {
+    const bed = nearest(
+      game.buildingsWith('sleep').filter((e) => !e.occupiedBy || e.occupiedBy === actor.id),
+      actor.pos,
+    )
+    if (bed) {
+      go(game, actor, bed, `care:sleep:idle:${bed.uid}`, '疲れが取れるまで寝る')
+      return
+    }
+  }
   if (actor.traumatized) {
     if (dist(actor.pos, actor.home) > 1.5) {
       setGoal(game, actor, '拠点に戻る')
@@ -188,6 +227,25 @@ export function decide(game: Game, actor: Actor) {
   actor.aiTargetUid = game.player.id
   actor.aiTargetPos = null
   actor.aiAction = null
+}
+
+function urgent(game: Game, actor: Actor): boolean {
+  const chara = game.content.charas.get(actor.charaId)
+  if (!chara) return false
+  const ai = pObj(chara, 'aiParams')
+  const num = (k: string) => (typeof ai[k] === 'number' ? (ai[k] as number) : 0)
+  if (actor.needs.bladder >= num('toiletBladder') && nearest(game.buildingsWith('relief_bladder'), actor.pos)) return true
+  if (actor.needs.bowels >= num('toiletBowels') && nearest(game.buildingsWith('relief_bowels'), actor.pos)) return true
+  if (actor.needs.thirst <= num('drinkBelowThirst')) return true
+  if (actor.needs.hunger <= num('eatBelowHunger')) return true
+  if (actor.bodyTemp < num('warmBelowTemp') && !game.isIndoors(actor.pos)) {
+    const fire = nearest(game.buildingsWith('heat').filter((e) => e.lit), actor.pos)
+    if (game.nearestIndoor(actor.pos) || fire) return true
+  }
+  if ((actor.needs.cleanliness ?? 100) <= num('washBelowCleanliness')) return true
+  const night = isNight(game)
+  if ((actor.needs.fatigue >= num('sleepAboveFatigue') && night) || actor.needs.fatigue >= num('sleepEmergency')) return true
+  return false
 }
 
 function hasDirtyWater(game: Game, actor: Actor): boolean {

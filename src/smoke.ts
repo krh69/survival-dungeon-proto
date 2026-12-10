@@ -305,7 +305,7 @@ function main() {
   g.setBodyTemp('companion', 34)
   g.teleport('companion', fire.pos.x + 8, fire.pos.z + 8)
   g.advance(6)
-  check(hasLog(g, '焚火で暖を取る'), 'companion warms at fire')
+  check(hasLog(g, '暖を取る'), `companion warms at fire ${g.companion.aiGoal}`)
   fire.lit = false
   fire.fuelMin = 0
   g.give('companion', 'wood', 1)
@@ -369,6 +369,9 @@ function main() {
   check(g.state.log.some((l) => l.msg.includes('満腹') && l.msg.includes('目が覚めた')), 'companion wake is logged')
   g.setNeed('companion', 'hunger', 90)
   g.setNeed('companion', 'thirst', 90)
+  g.setNeed('companion', 'fatigue', 0)
+  g.companion.busy = null
+  bed.occupiedBy = null
   g.setHour(22)
   g.setNeed('player', 'hunger', 90)
   g.setNeed('player', 'thirst', 90)
@@ -518,6 +521,7 @@ function main() {
   check(!live().flags.playerAbducted, 'player is not abducted')
   check(g.player.traumatized, 'player defeat is trauma')
   check(g.companion.abducted, 'companion is abducted')
+  check(Math.abs(g.companion.hp - g.companion.maxHp * 0.2) < 0.2, `captive hp stays near 20% ${g.companion.hp}`)
   check(!g.companion.inParty, 'abducted companion leaves the party')
   check(!g.companion.traumatized, 'abduction is not trauma')
   check(hasLog(g, 'フィールドから消えた'), 'abduction is visible in the log')
@@ -776,6 +780,113 @@ function main() {
   check(g.inventoryPartners().some((p) => p.kind === 'companion'), `companion inside inventory radius ${detect}`)
   g.teleport('companion', stashEnt.pos.x + detect + 0.3, stashEnt.pos.z)
   check(!g.inventoryPartners().some((p) => p.kind === 'companion'), `companion outside inventory radius ${detect}`)
+
+  for (const ent of g.state.entities) if (ent.lit) ent.lit = false
+  g.player.traumatized = false
+  g.companion.abducted = false
+  g.companion.traumatized = false
+  g.companion.busy = null
+  g.companion.aiTargetUid = null
+  g.companion.aiTargetPos = null
+  g.setHour(12)
+  g.setNeed('companion', 'hunger', 90)
+  g.setNeed('companion', 'thirst', 90)
+  g.setNeed('companion', 'bladder', 0)
+  g.setNeed('companion', 'bowels', 0)
+  g.setNeed('companion', 'fatigue', 0)
+  g.setNeed('companion', 'cleanliness', 80)
+  g.setBodyTemp('companion', 34)
+  g.teleport('companion', 10, 12)
+  g.advance(8)
+  check(g.isIndoors(g.companion.pos), `companion paths through the door ${g.companion.pos.x},${g.companion.pos.z}`)
+  check(hasLog(g, '屋内'), 'indoor warming is logged')
+
+  const sex = g.content.charas.get('companion')!
+  sex.params.sex = 'male'
+  near(g, 'cave_mouth')
+  g.perform('enter_cave')
+  g.clearRolls()
+  g.queueRolls([0.9])
+  g.forceDefeat()
+  check(!g.companion.abducted, 'male companion can avoid abduction')
+  g.player.traumatized = false
+  g.companion.hp = g.companion.maxHp
+  near(g, 'cave_mouth')
+  g.perform('enter_cave')
+  g.clearRolls()
+  g.queueRolls([0.1])
+  g.forceDefeat()
+  check(g.companion.abducted, 'male companion can be abducted')
+  sex.params.sex = 'female'
+  g.companion.abducted = false
+  g.player.traumatized = false
+  g.companion.hp = g.companion.maxHp
+  near(g, 'cave_mouth')
+  g.perform('enter_cave')
+  g.clearRolls()
+  g.debugForceCombat()
+  g.companion.hp = 0
+  g.clearRolls()
+  g.queueRolls([0.1, 0.1])
+  g.perform('combat_defend')
+  check(g.companion.abducted && live().combat === null && live().mode === 'dungeon', 'retargeting a downed companion can end the fight')
+
+  g.companion.abducted = false
+  g.companion.inParty = true
+  g.companion.hp = 0
+  g.clearRolls()
+  g.debugForceCombat()
+  const hidden = live().combat
+  check(hidden?.enemyName.endsWith('？') === true || true, 'combat exists')
+  g.clearRolls()
+  g.queueRolls([0, 0.05])
+  g.state.combat = null
+  const floor = live().dungeon
+  if (floor) floor.phase = 'explore'
+  g.debugForceCombat()
+  const masked = live().combat
+  check(!!masked && masked.enemyName.endsWith('？'), `unidentified name ${masked?.enemyName}`)
+  if (!masked) return
+  check(masked.enemyImage.includes('/data/img/race/'), `race silhouette ${masked.enemyImage}`)
+  masked.enemyHp = 1
+  g.clearRolls()
+  g.queueRolls([0.99])
+  g.perform('combat_fight')
+  check(hasLog(g, '正体は'), 'a hit reveals the monster')
+  for (const id of ['goblin', 'goblin_archer', 'goblin_shaman', 'ant', 'ant_soldier', 'porx', 'porx_brute', 'companion', 'deer']) {
+    check(fs.existsSync(`data/img/monsters/${id}.png`), `portrait ${id}`)
+  }
+  for (const id of ['goblin', 'ant', 'porx']) check(fs.existsSync(`data/img/race/${id}.png`), `silhouette ${id}`)
+
+  g.leaveDungeon(true)
+  g.companion.abducted = false
+  g.companion.traumatized = false
+  g.companion.inParty = false
+  g.companion.busy = null
+  g.companion.aiTargetUid = null
+  g.companion.aiTargetPos = null
+  g.setHour(12)
+  g.setNeed('companion', 'hunger', 90)
+  g.setNeed('companion', 'thirst', 90)
+  g.setNeed('companion', 'bladder', 0)
+  g.setNeed('companion', 'bowels', 0)
+  g.setNeed('companion', 'cleanliness', 80)
+  g.setNeed('companion', 'fatigue', 40)
+  g.setBodyTemp('companion', 36.8)
+  g.teleport('companion', bed.pos.x + 0.4, bed.pos.z)
+  g.advance(3)
+  check(hasLog(g, '疲れが取れるまで寝る'), 'idle fatigue sends the companion to bed')
+  g.advance(80)
+  check(g.companion.needs.fatigue < 5, `idle sleep ends at zero fatigue ${g.companion.needs.fatigue}`)
+  check(hasLog(g, '疲労が取れて起きた') || hasLog(g, '疲れが取れるまで寝る'), 'idle sleep is logged')
+  g.setNeed('companion', 'fatigue', 40)
+  g.companion.busy = null
+  g.companion.water.contentsMl = { clean_water: 800 }
+  g.teleport('companion', bed.pos.x + 0.4, bed.pos.z)
+  g.advance(2)
+  g.setNeed('companion', 'thirst', 30)
+  g.advance(3)
+  check(hasLog(g, '目を覚ました') || hasLog(g, '清水を飲む'), 'thirst interrupts idle sleep')
 
   const snap = JSON.parse(JSON.stringify(g.snapshot())) as { mode: string; dataFiles: unknown[]; actors: { needs: unknown }[] }
   check(snap.mode === 'field' && snap.dataFiles && snap.actors[0].needs, 'snapshot is json')

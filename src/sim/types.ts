@@ -139,6 +139,9 @@ export interface CombatState {
   round: number
   defending: boolean
   rescue: boolean
+  identified: boolean
+  trueName: string
+  trueImage: string
 }
 
 export interface LogEntry {

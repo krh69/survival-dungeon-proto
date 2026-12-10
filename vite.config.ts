@@ -15,7 +15,10 @@ function serveData(): Plugin {
       const file = path.normalize(path.join(dataRoot, u))
       if (!file.startsWith(dataRoot)) return next()
       if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return next()
-      res.setHeader('Content-Type', 'application/json; charset=utf-8')
+      const type = file.endsWith('.png') ? 'image/png'
+        : file.endsWith('.svg') ? 'image/svg+xml'
+        : 'application/json; charset=utf-8'
+      res.setHeader('Content-Type', type)
       res.end(fs.readFileSync(file))
     } catch {
       next()

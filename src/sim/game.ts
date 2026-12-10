@@ -4,6 +4,7 @@ import { decide } from './ai'
 import { canonicalEdge, cellOf, shelterSets } from './shelter'
 import { strike } from './combat'
 import { DIR_JA, DIRS, DX, DY, generateMaze, OPP } from './dungeon'
+import { FALLBACK_PORTRAIT, monsterPortrait, racePortrait } from './images'
 import { mixSeed, pickFrom, rollFloor, scaleMonster } from './monsters'
 import { addItems, bestFood, countOf, removeItems, stackMaxOf, waterTotal } from './items'
 import {
@@ -54,6 +55,7 @@ export class Game {
     this.state = this.makeState(seed)
     this.refreshShelter()
     this.log('system', 'コア起動')
+    for (const warning of content.imageWarnings) this.log('system', warning)
     for (const rec of content.livestock) {
       const enabled = pBool(rec, 'enabled')
       this.log('system', `${rec.name}: enabled=${enabled}（${enabled ? 'フラグのみ。シミュレーション未接続' : 'プレースホルダ'}）${pStr(rec, 'note')}`)
@@ -977,15 +979,24 @@ export class Game {
         if (typeof ai.followDistance === 'number') stop = ai.followDistance
       }
       if (d > stop) {
-        const speed = pNum(this.content.charas.get(actor.charaId)!, 'speed')
-        const step = Math.min(d - stop, speed * dmins)
-        const nx = actor.pos.x + ((target.x - actor.pos.x) / d) * step
-        const nz = actor.pos.z + ((target.z - actor.pos.z) / d) * step
+        let budget = pNum(this.content.charas.get(actor.charaId)!, 'speed') * dmins
         const limit = pNum(tuningRec(this.content, 'field'), 'worldClamp')
-        const next = this.slide(actor.pos.x, actor.pos.z, clamp(nx, -limit, limit), clamp(nz, -limit, limit))
-        actor.yaw = Math.atan2(target.x - actor.pos.x, target.z - actor.pos.z)
-        actor.pos.x = next.x
-        actor.pos.z = next.z
+        for (let guard = 0; guard < 8 && budget > 0.02 && dist(actor.pos, target) > stop; guard++) {
+          const aim = this.waypoint(actor.pos, target)
+          const dAim = dist(actor.pos, aim)
+          if (dAim < 0.04) break
+          const step = Math.min(dAim, budget)
+          const nx = actor.pos.x + ((aim.x - actor.pos.x) / dAim) * step
+          const nz = actor.pos.z + ((aim.z - actor.pos.z) / dAim) * step
+          const before = { x: actor.pos.x, z: actor.pos.z }
+          const next = this.slide(before.x, before.z, clamp(nx, -limit, limit), clamp(nz, -limit, limit))
+          const moved = Math.hypot(next.x - before.x, next.z - before.z)
+          if (moved < 0.01) break
+          actor.yaw = Math.atan2(aim.x - before.x, aim.z - before.z)
+          actor.pos.x = next.x
+          actor.pos.z = next.z
+          budget -= moved
+        }
       } else if (actor.aiAction) {
         const action = actor.aiAction
         actor.aiAction = null
@@ -1001,13 +1012,80 @@ export class Game {
     return this.findEntity(actor.aiTargetUid)?.pos ?? null
   }
 
+  nearestIndoor(from: Vec3): Vec3 | null {
+    const g = this.content.worldMeta.grid
+    let best: Vec3 | null = null
+    let bd = Infinity
+    for (const key of this.indoorCells) {
+      const [gx, gz] = key.split(',').map(Number)
+      const pos = { x: gx * g, y: 0, z: gz * g }
+      const d = dist(from, pos)
+      if (d < bd) {
+        bd = d
+        best = pos
+      }
+    }
+    return best
+  }
+
+  private waypoint(from: Vec3, to: Vec3): Vec3 {
+    const path = this.route(from, to)
+    if (path.length > 1 && dist(from, path[0]) < 0.35) return path[1]
+    return path[0] ?? to
+  }
+
+  private route(from: Vec3, to: Vec3): Vec3[] {
+    const g = this.content.worldMeta.grid
+    const start = cellOf(from, g)
+    const goal = cellOf(to, g)
+    const key = (x: number, z: number) => `${x},${z}`
+    if (start.gx === goal.gx && start.gz === goal.gz) return [to]
+    const prev = new Map<string, string | null>([[key(start.gx, start.gz), null]])
+    const queue: [number, number][] = [[start.gx, start.gz]]
+    const dirs: [number, number, DirName][] = [[0, -1, 'n'], [0, 1, 's'], [1, 0, 'e'], [-1, 0, 'w']]
+    let found = false
+    while (queue.length) {
+      const [x, z] = queue.shift()!
+      if (x === goal.gx && z === goal.gz) {
+        found = true
+        break
+      }
+      for (const [dx, dz, edge] of dirs) {
+        if (this.solidEdges.has(canonicalEdge(x, z, edge))) continue
+        const nx = x + dx
+        const nz = z + dz
+        if (Math.abs(nx) > 24 || Math.abs(nz) > 24) continue
+        const nextKey = key(nx, nz)
+        if (prev.has(nextKey)) continue
+        prev.set(nextKey, key(x, z))
+        queue.push([nx, nz])
+      }
+    }
+    if (!found) return [to]
+    const cells: [number, number][] = []
+    let cur: string | null = key(goal.gx, goal.gz)
+    const startKey = key(start.gx, start.gz)
+    while (cur && cur !== startKey) {
+      const [x, z] = cur.split(',').map(Number)
+      cells.push([x, z])
+      cur = prev.get(cur) ?? null
+    }
+    cells.reverse()
+    const points = cells.map(([x, z]) => ({ x: x * g, y: 0, z: z * g }))
+    if (points.length) points[points.length - 1] = { ...to }
+    return points.length ? points : [to]
+  }
+
   checkCollapse(actor: Actor, via: string) {
     if (this.collapseLock) return
     const reason = collapseReason(this, actor)
     if (!reason) return
     if (actor.category === 'avatar') this.defeatPlayer(`${via}:${reason}`)
-    else if (actor.inParty && this.state.mode === 'dungeon') this.abductCompanion(actor, `${via}:${reason}`)
-    else this.trauma(actor, `${via}:${reason}`)
+    else if (actor.inParty && this.state.mode === 'dungeon') {
+      actor.hp = 0
+      if (this.state.combat) this.log('combat', `${actor.name}は倒れた`)
+      else this.downedOutcome(actor, `${via}:${reason}`)
+    } else this.trauma(actor, `${via}:${reason}`)
   }
 
   private defeatPlayer(reason: string) {
@@ -1023,8 +1101,38 @@ export class Game {
     this.player.pos = { ...this.player.home }
     this.player.yaw = 0
     this.log('transition', `敗北（${reason}）: ${this.player.name}はトラウマを負った`)
-    for (const c of party) this.abductCompanion(c, '同行中の敗北')
+    for (const c of party) this.rollAbductOnLoss(c)
     this.collapseLock = false
+  }
+
+  private abductionTune() {
+    return tuningRec(this.content, 'abduction')
+  }
+
+  private rollAbductOnLoss(actor: Actor) {
+    const chara = this.content.charas.get(actor.charaId)
+    const male = chara?.params.sex === 'male'
+    const chance = pNum(this.abductionTune(), male ? 'maleOnPlayerLoss' : 'femaleOnPlayerLoss')
+    const roll = this.rng.nextRoll()
+    this.log('combat', `${actor.name}（${male ? '男' : '女'}）拉致判定 ${roll.toFixed(2)} / ${chance.toFixed(2)}`)
+    if (roll < chance) this.abductCompanion(actor, '同行中の敗北')
+    else {
+      actor.inParty = false
+      if (actor.hp <= 0) actor.hp = 1
+      this.log('transition', `${actor.name}は連れ去られなかった`)
+    }
+  }
+
+  private downedOutcome(actor: Actor, reason: string) {
+    if (actor.abducted || actor.hp > 0) return
+    const chance = pNum(this.abductionTune(), 'traumaIfDowned')
+    const roll = this.rng.nextRoll()
+    this.log('combat', `${actor.name}のトラウマ判定 ${roll.toFixed(2)} / ${chance.toFixed(2)}（${reason}）`)
+    if (roll < chance) this.trauma(actor, reason)
+    else {
+      actor.hp = 1
+      this.log('combat', `${actor.name}は持ちこたえた`)
+    }
   }
 
   private abductCompanion(actor: Actor, reason: string) {
@@ -1036,7 +1144,9 @@ export class Game {
     actor.aiAction = null
     actor.aiTargetUid = null
     actor.aiTargetPos = null
-    this.log('transition', `${actor.name}は連れ去られ、フィールドから消えた（${reason}）`)
+    const ratio = pNum(this.abductionTune(), 'captiveHpRatio')
+    actor.hp = Math.max(1, Math.round(actor.maxHp * ratio * 10) / 10)
+    this.log('transition', `${actor.name}は連れ去られ、フィールドから消えた（${reason}） HP${actor.hp}`)
   }
 
   private trauma(actor: Actor, reason: string) {
@@ -1270,7 +1380,12 @@ export class Game {
       if (station.occupiedBy && station.occupiedBy !== actor.id) return this.fail(`${station.name}は使用中`)
       station.occupiedBy = actor.id
     }
-    const mins = typeof care.params.untilHour === 'number' ? minutesUntil(this.state.timeMin, care.params.untilHour) : pNum(care, 'minutes')
+    let mins: number
+    if (mode === 'idle') {
+      const rate = Math.abs(typeof care.params.fatiguePerHour === 'number' ? care.params.fatiguePerHour : 40) || 40
+      mins = Math.max(1, ((actor.needs.fatigue ?? 0) / rate) * 60)
+    } else if (typeof care.params.untilHour === 'number') mins = minutesUntil(this.state.timeMin, care.params.untilHour)
+    else mins = pNum(care, 'minutes')
     this.startBusy(actor, mins, care.name, 'care', { category, mode, stationUid: station?.uid ?? '' })
   }
 
@@ -1439,8 +1554,12 @@ export class Game {
       round: 1,
       defending: false,
       rescue: false,
+      identified: true,
+      trueName: enemy.name,
+      trueImage: monsterPortrait(enemy.id),
     }
     d.phase = 'combat'
+    this.maskEnemy()
     const bits = [
       enemy.skillName ? `技能${enemy.skillName}×${enemy.attackMul}` : '',
       enemy.magicName ? `魔法${enemy.magicName}+${enemy.magicPower}` : '',
@@ -1474,9 +1593,42 @@ export class Game {
       round: 1,
       defending: false,
       rescue: true,
+      identified: true,
+      trueName: enemy.name,
+      trueImage: monsterPortrait(enemy.id),
     }
     d.phase = 'combat'
-    this.log('combat', `${d.rescue.name}: ${enemy.name}が現れた (${d.rescue.x},${d.rescue.y})`)
+    this.maskEnemy()
+    this.log('combat', `${d.rescue.name}: ${this.state.combat?.enemyName ?? enemy.name}が現れた (${d.rescue.x},${d.rescue.y})`)
+  }
+
+  private maskEnemy() {
+    const combat = this.state.combat
+    if (!combat) return
+    const npc = this.content.charas.get(combat.enemyId)
+    const raceId = String(npc?.params.race ?? '')
+    const race = this.content.races.get(raceId)
+    const chance = typeof this.floorRec().params.unidentifiedChance === 'number' ? pNum(this.floorRec(), 'unidentifiedChance') : 0
+    const roll = this.rng.nextRoll()
+    combat.trueName = combat.trueName || combat.enemyName
+    combat.trueImage = monsterPortrait(combat.enemyId)
+    combat.identified = roll >= chance
+    combat.enemyImage = combat.trueImage
+    if (!combat.identified) {
+      combat.enemyName = `${race?.name ?? combat.trueName}？`
+      combat.enemyImage = race ? racePortrait(raceId) : FALLBACK_PORTRAIT
+      this.log('combat', `未識別 ${combat.enemyName}（ロール ${roll.toFixed(2)} / ${chance.toFixed(2)}）`)
+    }
+  }
+
+  private revealEnemy() {
+    const combat = this.state.combat
+    if (!combat || combat.identified) return
+    const hidden = combat.enemyName
+    combat.identified = true
+    combat.enemyName = combat.trueName
+    combat.enemyImage = combat.trueImage
+    this.log('combat', `${hidden}の正体は${combat.trueName}`)
   }
 
   private rescueSpec(): { id: string; name: string; mark: string; enemyId: string } | null {
@@ -1614,6 +1766,7 @@ export class Game {
 
   private dungeonFlee() {
     if (!this.state.combat || !this.state.dungeon) return this.fail('戦闘していない')
+    this.revealEnemy()
     const roll = this.rng.nextRoll()
     const chance = pNum(this.floorRec(), 'fleeChance')
     this.log('combat', `逃走ロール ${roll.toFixed(2)} / 閾値 ${chance.toFixed(2)}`)
@@ -1646,6 +1799,7 @@ export class Game {
       via: weapon.name,
     }, { name: enemy.name, defense: combat.enemyDefense })
     combat.enemyHp -= result.damage
+    if (result.damage > 0) this.revealEnemy()
   }
 
   private companionStrike() {
@@ -1670,8 +1824,25 @@ export class Game {
     if (!combat || combat.enemyHp <= 0) return
     const enemy = this.content.charas.get(combat.enemyId)
     if (!enemy) return
-    const allies = [this.player, ...this.companions.filter((a) => a.inParty && !a.traumatized && a.hp > 0)]
-    const target = allies.length > 1 && this.rng.next() < 0.5 ? allies[1] : allies[0]
+    const living = [this.player, ...this.companions.filter((a) => a.inParty && !a.abducted && !a.traumatized && a.hp > 0)]
+    const downed = this.companions.filter((a) => a.inParty && !a.abducted && a.hp <= 0)
+    const tune = this.abductionTune()
+    let target = living[0]
+    if (!target) return
+    if (downed.length && this.rng.nextRoll() < pNum(tune, 'downedTargetChance')) target = downed[0]
+    else if (living.length > 1 && this.rng.nextRoll() < 0.5) target = living[1]
+    if (target.hp <= 0) {
+      const chance = pNum(tune, 'abductDownedRetarget')
+      const roll = this.rng.nextRoll()
+      this.log('combat', `倒れた${target.name}を再度狙う 拉致 ${roll.toFixed(2)} / ${chance.toFixed(2)}`)
+      if (roll < chance) {
+        this.abductCompanion(target, '倒れているところを狙われた')
+        if (this.state.dungeon) this.state.dungeon.phase = 'explore'
+        this.state.combat = null
+        this.log('combat', '仲間が連れ去られ、戦闘が終わった')
+      } else this.log('combat', `${target.name}は連れ去られなかった`)
+      return
+    }
     const bonus = combat.defending ? pNum(tuningRec(this.content, 'combat'), 'defendBonus') : 0
     let defense = 0
     if (target.category === 'avatar') {
@@ -1689,6 +1860,11 @@ export class Game {
       via,
     }, { name: target.name, defense }, bonus)
     target.hp -= result.damage
+    if (target.category !== 'avatar' && target.hp <= 0) {
+      target.hp = 0
+      this.log('combat', `${target.name}は倒れた`)
+      return
+    }
     this.checkCollapse(target, 'combat')
   }
 
@@ -1710,8 +1886,12 @@ export class Game {
   private winCombat() {
     const d = this.state.dungeon
     const combat = this.state.combat
+    this.revealEnemy()
     const name = combat?.enemyName ?? ''
     const enemy = combat ? this.content.charas.get(combat.enemyId) : undefined
+    for (const c of this.companions) {
+      if (c.inParty && !c.abducted && c.hp <= 0) this.downedOutcome(c, '戦闘に勝ったが倒れていた')
+    }
     if (d) {
       d.phase = 'explore'
       d.cells[d.y][d.x].checked = true
@@ -1815,6 +1995,10 @@ export class Game {
     }
     if (!hits.length) return
     this.cancelBusy(actor, `${actor.name}は${hits.join('・')}が危険域に入り、目が覚めた`)
+  }
+
+  yieldBusy(actor: Actor, reason: string) {
+    this.cancelBusy(actor, reason)
   }
 
   private cancelBusy(actor: Actor, reason?: string) {

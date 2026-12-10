@@ -16,7 +16,7 @@
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
         "name": { "type": "string", "minLength": 1 },
-        "category": { "type": "string", "enum": ["time", "field", "combat", "penalty", "regen", "weather"] },
+        "category": { "type": "string", "enum": ["time", "field", "combat", "penalty", "regen", "weather", "abduction"] },
         "flavor": { "type": "string", "minLength": 1 },
         "tags": { "type": "array", "items": { "type": "string" } },
         "params": { "type": "object" }
@@ -132,6 +132,26 @@
                   "rainEndHour": { "type": "number", "minimum": 0, "maximum": 24 },
                   "rainCleanlinessPerHour": { "type": "number" },
                   "indoorRemain": { "type": "number", "minimum": 0, "maximum": 1 }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "category": { "const": "abduction" } }, "required": ["category"] },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": true,
+                "required": ["femaleOnPlayerLoss", "maleOnPlayerLoss", "traumaIfDowned", "downedTargetChance", "abductDownedRetarget", "captiveHpRatio"],
+                "properties": {
+                  "femaleOnPlayerLoss": { "type": "number", "minimum": 0, "maximum": 1 },
+                  "maleOnPlayerLoss": { "type": "number", "minimum": 0, "maximum": 1 },
+                  "traumaIfDowned": { "type": "number", "minimum": 0, "maximum": 1 },
+                  "downedTargetChance": { "type": "number", "minimum": 0, "maximum": 1 },
+                  "abductDownedRetarget": { "type": "number", "minimum": 0, "maximum": 1 },
+                  "captiveHpRatio": { "type": "number", "minimum": 0, "maximum": 1 }
                 }
               }
             }

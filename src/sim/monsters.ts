@@ -1,5 +1,6 @@
 import { pNum } from '../data/params'
 import type { Content, Rec } from '../data/types'
+import { monsterPortrait } from './images'
 import { Rng } from './rng'
 
 export interface ScaledMonster {
@@ -52,7 +53,7 @@ export function scaleMonster(content: Content, npc: Rec, tier: number): ScaledMo
     name: npc.name,
     variant: String(npc.params.variant ?? ''),
     tierMin: Number(npc.params.tierMin ?? 1),
-    image: String(npc.params.image ?? ''),
+    image: monsterPortrait(npc.id),
     hp: scaled.hp,
     attack: scaled.attack,
     defense: scaled.defense,

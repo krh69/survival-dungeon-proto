@@ -45,6 +45,7 @@ export interface Content {
   tuning: Map<string, Rec>
   care: Rec[]
   livestock: Rec[]
+  imageWarnings: string[]
 }
 
 export interface RawFile {

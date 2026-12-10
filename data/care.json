@@ -87,6 +87,17 @@
         "fatiguePerHour": -40,
         "clearsTrauma": true
       }
+    },
+    {
+      "id": "sleep_idle",
+      "name": "疲れが取れるまで寝る",
+      "category": "sleep",
+      "flavor": "やることがないとき、ベッドで疲労がゼロになるまで眠る。空腹や喉の渇きで目が覚める。",
+      "params": {
+        "mode": "idle",
+        "requiresBuildingFunction": "sleep",
+        "fatiguePerHour": -40
+      }
     }
   ]
 }

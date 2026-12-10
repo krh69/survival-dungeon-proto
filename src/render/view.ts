@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { CSS2DObject, CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js'
 import type { Game } from '../sim/game'
+import { FALLBACK_PORTRAIT } from '../sim/images'
 import { DIR_JA, DX, DY, DIRS } from '../sim/dungeon'
 import type { Cell, Entity } from '../sim/types'
 import { detachLabels, labelOffset } from './labels'
@@ -223,7 +224,7 @@ export class View {
       this.clearDungeon()
       return
     }
-    const sig = `${d.floor},${d.x},${d.y},${d.dir},${game.state.combat?.enemyHp ?? ''},${game.state.combat?.enemyId ?? ''}`
+    const sig = `${d.floor},${d.x},${d.y},${d.dir},${game.state.combat?.enemyHp ?? ''},${game.state.combat?.enemyName ?? ''},${game.state.combat?.enemyImage ?? ''}`
     const cell = 2
     const look = DIRS[d.dir]
     const step = { x: DX[look], z: DY[look] }
@@ -283,6 +284,11 @@ function imageLabel(src: string, text: string, x: number, y: number, z: number):
   const img = document.createElement('img')
   img.src = src
   img.alt = text
+  img.addEventListener('error', () => {
+    if (img.dataset.fallback === '1') return
+    img.dataset.fallback = '1'
+    img.src = FALLBACK_PORTRAIT
+  })
   img.width = 96
   img.height = 128
   img.style.display = 'block'
