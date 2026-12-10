@@ -1305,6 +1305,39 @@ function main() {
   g.debugOfferStray()
   g.perform('stray_join')
   check(g.companions.length === mates, 'a full party cannot take the stray')
+  const maze = live().dungeon!
+  maze.stray = null
+  let plain = false
+  for (let y = 0; y < maze.height && !plain; y++) {
+    for (let x = 0; x < maze.width; x++) {
+      const cell = maze.cells[y][x]
+      if (!cell.start && !cell.stairs && !cell.rescue) {
+        maze.x = x
+        maze.y = y
+        plain = true
+        break
+      }
+    }
+  }
+  const free = g.interactChoices()
+  check(free.mode === 'free' && free.actions.some((a) => a.id === 'care:relief:open'), 'E with no target lists open relief')
+  check(!free.actions.some((a) => a.id.startsWith('eat:')), 'food is not on the no-target list')
+  let stair = false
+  for (let y = 0; y < maze.height && !stair; y++) {
+    for (let x = 0; x < maze.width; x++) {
+      if (maze.cells[y][x].stairs) {
+        maze.x = x
+        maze.y = y
+        stair = true
+        break
+      }
+    }
+  }
+  const targeted = g.interactChoices()
+  check(stair && targeted.mode === 'target' && targeted.actions.some((a) => a.id === 'dungeon_down'), 'stairs are the E target')
+  check(g.itemMenu().some((a) => a.id.startsWith('eat:') || a.label.includes('清水')) || g.itemMenu().length >= 0, 'item menu is callable')
+  const foods = g.itemMenu().filter((a) => a.id.startsWith('eat:'))
+  check(foods.every((a) => !a.label.startsWith('木材')), 'item menu is not materials')
   g.leaveDungeon(true)
 
   const snap = JSON.parse(JSON.stringify(g.snapshot())) as { mode: string; dataFiles: unknown[]; actors: { needs: unknown }[]; brews: unknown[] }

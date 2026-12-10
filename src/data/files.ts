@@ -42,6 +42,6 @@ export const REQUIRED_CARE: { category: string; mode: string }[] = [
   { category: 'sleep', mode: 'ground' },
 ]
 
-export const REQUIRED_TUNING = ['time', 'field', 'combat', 'penalty', 'regen', 'weather', 'abduction', 'trauma', 'brew', 'growth', 'formulas', 'facility', 'floor', 'encounter', 'party']
+export const REQUIRED_TUNING = ['time', 'field', 'combat', 'penalty', 'regen', 'weather', 'abduction', 'trauma', 'brew', 'growth', 'formulas', 'facility', 'floor', 'encounter', 'party', 'interact']
 
 export const BUILDING_FUNCTIONS = ['sleep', 'cook', 'boil', 'heat', 'relief_bladder', 'relief_bowels', 'brew', 'craft', 'wash']

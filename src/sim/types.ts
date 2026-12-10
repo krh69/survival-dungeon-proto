@@ -270,3 +270,10 @@ export interface Action {
   enabled: boolean
   primary?: boolean
 }
+
+export interface MenuEntry {
+  id: string
+  label: string
+  detail: string
+  enabled: boolean
+}

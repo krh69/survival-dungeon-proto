@@ -48,7 +48,7 @@ import {
 } from './needs'
 import { generatePerson, profileForChara } from './people'
 import { Rng } from './rng'
-import type { Action, Actor, Busy, Cell, CombatState, DirName, Entity, GameState, GeneratedPerson, Vec3 } from './types'
+import type { Action, Actor, Busy, Cell, CombatState, DirName, Entity, GameState, GeneratedPerson, MenuEntry, Vec3 } from './types'
 
 function dist(a: Vec3, b: Vec3): number {
   return Math.hypot(a.x - b.x, a.z - b.z)
@@ -2916,6 +2916,168 @@ export class Game {
       this.log('action', `開拓経験 ${this.state.tradeExp} で拠点レベル${level}`)
     }
     this.log('action', `${dir === 'sell' ? '売却' : '購入'} ${this.itemName(itemId)} 価格${offer.price} 累計${this.state.tradeExp}`)
+  }
+
+  interactChoices(): { mode: 'target' | 'free'; actions: MenuEntry[] } {
+    if (this.state.mode === 'dungeon' && this.state.combat) {
+      return { mode: 'target', actions: [this.menuRow('combat_fight', '攻撃', '敵1体に攻撃する。消費: —')] }
+    }
+    const actions = this.getActions()
+    const free = new Set(this.freeActionIds())
+    const targets = actions.filter((a) => this.isTargetAction(a.id, free)).map((a) => this.menuRow(a.id, a.label, this.actionDetail(a.id)))
+    if (targets.length) return { mode: 'target', actions: targets }
+    const offered = actions.filter((a) => free.has(a.id)).map((a) => this.menuRow(a.id, a.label, this.actionDetail(a.id)))
+    return { mode: 'free', actions: offered }
+  }
+
+  itemMenu(): MenuEntry[] {
+    const combat = this.state.mode === 'dungeon' && !!this.state.combat
+    const out: MenuEntry[] = []
+    for (const stack of this.player.inventory) {
+      const rec = this.content.consumables.get(stack.id)
+      if (!rec) continue
+      if (rec.category === 'food') {
+        const id = combat ? `combat_item:eat:${stack.id}` : `eat:${stack.id}`
+        out.push(this.menuRow(id, `${rec.name} x${stack.n}`, `${rec.flavor} 消費: 1`))
+      } else if (rec.category === 'scroll') {
+        if (this.state.mode === 'dungeon') out.push(this.menuRow('dungeon_escape', `${rec.name} x${stack.n}`, `${rec.flavor} 消費: 1`))
+      }
+    }
+    if (this.canDrink(this.player)) {
+      const id = combat ? 'combat_item:drink' : 'drink'
+      out.push(this.menuRow(id, '清水を飲む', '水袋の清水を一口飲む。消費: 一口'))
+    }
+    return out
+  }
+
+  campMenu(): MenuEntry[] {
+    const rows = this.menuTable('camp')
+    const out: MenuEntry[] = []
+    for (const row of rows) {
+      if (row.where === 'dungeon' && this.state.mode !== 'dungeon') continue
+      if (row.where === 'field' && this.state.mode !== 'field') continue
+      if (this.state.combat && row.id === 'dungeon_camp') continue
+      out.push(this.menuRow(row.id, row.name, row.detail))
+    }
+    if (this.state.mode === 'dungeon' && !this.state.combat) {
+      for (const camp of this.content.camps.values()) {
+        out.push(this.menuRow(`camp_build:${camp.id}`, camp.name, camp.flavor))
+      }
+    }
+    return out
+  }
+
+  fightMenu(): MenuEntry[] {
+    return this.menuTable('fight').map((row) => this.menuRow(row.id, row.name, row.detail))
+  }
+
+  magicMenu(): MenuEntry[] {
+    const out: MenuEntry[] = []
+    const caster = this.companions.find((c) => c.inParty && c.magic.ember) ?? (this.player.magic.ember ? this.player : undefined)
+    if (caster && caster.mp > 0) {
+      const magic = this.content.magics.get('ember')
+      const cost = magic && typeof magic.params.mpCost === 'number' ? magic.params.mpCost : 0
+      out.push(this.menuRow('combat_cast:ember', magic?.name ?? '火種', `${magic?.flavor ?? ''} 消費: 精神力${cost}`))
+    }
+    return out
+  }
+
+  stationMenu(fn: 'cook' | 'craft'): MenuEntry[] {
+    const station = this.buildingsWith(fn).filter((e) => this.near(this.player, e.pos))
+      .sort((a, b) => dist(this.player.pos, a.pos) - dist(this.player.pos, b.pos))[0]
+    if (!station) return []
+    const out: MenuEntry[] = []
+    for (const recipe of this.content.recipes.values()) {
+      if (recipe.params.stationFunction !== fn) continue
+      out.push(this.menuRow(`craft:${recipe.id}:${station.uid}`, recipe.name, recipe.flavor))
+    }
+    return out
+  }
+
+  contextButtons(): Action[] {
+    if (this.state.mode === 'dungeon') {
+      if (this.state.combat) return []
+      const d = this.state.dungeon
+      if (!d) return []
+      const list: Action[] = [
+        { id: 'dungeon_forward', label: '前進', enabled: true },
+        { id: 'dungeon_left', label: '左を向く', enabled: true },
+        { id: 'dungeon_right', label: '右を向く', enabled: true },
+        { id: 'dungeon_back', label: '後退', enabled: true },
+        { id: 'dungeon_camp', label: '休憩（回復あり）', enabled: true },
+      ]
+      if (d.cells[d.y][d.x].start) list.push({ id: 'dungeon_up', label: d.floor <= 1 ? '上の階段（地上）' : '上の階段', enabled: true })
+      if (d.cells[d.y][d.x].stairs) list.push({ id: 'dungeon_down', label: '下の階段', enabled: true })
+      return list
+    }
+    if (this.state.buildMode) return this.getActions().filter((a) => a.id.startsWith('select_build:'))
+    if (this.state.zone === 'community') return this.getActions().filter((a) => a.id.startsWith('notice:'))
+    if (this.state.zone === 'world') return []
+    return this.interactChoices().mode === 'target' ? this.interactChoices().actions.map((a) => ({ id: a.id, label: a.label, enabled: a.enabled })) : []
+  }
+
+  needWord(actor: Actor, needId: string): string {
+    const rec = this.content.needs.get(needId)
+    const value = actor.needs[needId] ?? 0
+    const higher = rec?.params.higherIsBetter !== false
+    const raw = tuningRec(this.content, 'interact').params.needWords
+    const bands: { min: number; label: string }[] = []
+    if (Array.isArray(raw)) {
+      for (const row of raw) {
+        if (!row || typeof row !== 'object') continue
+        const band = row as { higherIsBetter?: unknown; min?: unknown; label?: unknown }
+        if (band.higherIsBetter !== higher || typeof band.min !== 'number' || typeof band.label !== 'string') continue
+        bands.push({ min: band.min, label: band.label })
+      }
+    }
+    bands.sort((a, b) => b.min - a.min)
+    return bands.find((b) => value >= b.min)?.label ?? '—'
+  }
+
+  private freeActionIds(): string[] {
+    const raw = tuningRec(this.content, 'interact').params.free
+    return Array.isArray(raw) ? raw.filter((id): id is string => typeof id === 'string') : []
+  }
+
+  private isTargetAction(id: string, free: Set<string>): boolean {
+    if (free.has(id)) return false
+    if (id === 'enter_cave' || id === 'comfort' || id === 'harvest_crop' || id === 'dungeon_up' || id === 'dungeon_down') return true
+    if (/^(gather|harvest|attack|collect|fuel|craft|pickup|fill_barrel|sow|loiter|build|stray_)/.test(id)) return true
+    if (id.startsWith('care:wash:') || id.startsWith('care:sleep:bed') || id.startsWith('care:sleep:idle') || id.startsWith('care:sleep:rest')) return true
+    if (id.startsWith('care:relief:bladder') || id.startsWith('care:relief:bowels')) return true
+    return false
+  }
+
+  private menuTable(key: string): { id: string; name: string; detail: string; where: string }[] {
+    const raw = tuningRec(this.content, 'interact').params[key]
+    if (!Array.isArray(raw)) return []
+    const out: { id: string; name: string; detail: string; where: string }[] = []
+    for (const row of raw) {
+      if (!row || typeof row !== 'object') continue
+      const rec = row as { id?: unknown; name?: unknown; detail?: unknown; where?: unknown }
+      if (typeof rec.id !== 'string' || typeof rec.name !== 'string') continue
+      out.push({
+        id: rec.id,
+        name: rec.name,
+        detail: typeof rec.detail === 'string' ? rec.detail : '',
+        where: typeof rec.where === 'string' ? rec.where : 'any',
+      })
+    }
+    return out
+  }
+
+  private menuRow(id: string, label: string, detail: string): MenuEntry {
+    return { id, label, detail, enabled: true }
+  }
+
+  private actionDetail(id: string): string {
+    if (id.startsWith('care:')) {
+      const [, category, mode] = id.split(':')
+      return findCare(this.content, category ?? '', mode ?? '')?.flavor ?? ''
+    }
+    if (id.startsWith('stray_')) return '遭難者への返事。'
+    if (id === 'dungeon_up' || id === 'dungeon_down') return '階段を使う。'
+    return ''
   }
 
   private fail(msg: string): false {

@@ -65,17 +65,29 @@ function bindInput(game: Game, view: View, overlay: Overlay) {
       e.preventDefault()
       return
     }
+    if (e.code === 'Escape') {
+      overlay.closePanels()
+      return
+    }
+    if (e.code === 'KeyC') {
+      overlay.toggleStatus()
+      return
+    }
+    if (e.code === 'KeyL') {
+      overlay.togglePanel('item')
+      return
+    }
+    if (overlay.pickDigit(e.code)) return
     if (game.state.mode === 'dungeon') {
       if (e.code === 'KeyW') game.perform('dungeon_forward')
       if (e.code === 'KeyS') game.perform('dungeon_back')
       if (e.code === 'KeyA') game.perform('dungeon_left')
       if (e.code === 'KeyD') game.perform('dungeon_right')
-      if (e.code === 'KeyC') game.perform('dungeon_camp')
       if (e.code === 'KeyF') game.perform('combat_fight')
       if (e.code === 'KeyX') game.perform('combat_defend')
       if (e.code === 'KeyV') game.perform('combat_flee')
-      if (e.code === 'KeyE') game.performPrimary()
-      if (e.code === 'KeyB') game.toggleCampMenu()
+      if (e.code === 'KeyE') overlay.interact()
+      if (e.code === 'KeyB') overlay.togglePanel('camp')
     } else if (game.state.buildMode && e.code === 'KeyQ') {
       game.cycleBuildRotation()
     } else if (game.state.buildMode && e.code === 'KeyX') {
@@ -85,7 +97,7 @@ function bindInput(game: Game, view: View, overlay: Overlay) {
       const cell = view.hoveredCell()
       if (cell) game.placeAt(game.state.selectedBuilding, cell.gx, cell.gz, game.state.buildEdge)
     } else {
-      if (e.code === 'KeyE') game.performPrimary()
+      if (e.code === 'KeyE') overlay.interact()
       if (e.code === 'KeyF') game.attackNearest()
       if (e.code === 'KeyB') game.toggleBuild()
       if (e.code === 'KeyR') game.perform('drink')

@@ -88,6 +88,35 @@
       #facility .fac-npc { position: absolute; right: 6%; bottom: 22%; max-height: 68%; max-width: 34%; object-fit: contain; }
       #facility .fac-box { position: absolute; left: 16px; right: 16px; bottom: 16px; background: rgba(8, 10, 16, .86); border: 3px solid #d8d2a4; padding: 10px 12px; color: #f4f0dc; }
       #facility .fac-line { margin: 0 0 8px; }
+      #party {
+        position: absolute; top: 148px; right: 8px; z-index: 4; width: 220px; max-height: calc(100% - 220px);
+        overflow: auto; pointer-events: none; color: #f4f0dc; font-size: 12px;
+      }
+      .gold {
+        background: rgba(8, 12, 18, .82); border: 2px solid #c6b27a; box-shadow: inset 0 0 0 1px #3a4a62;
+      }
+      #party h3 { margin: 0 0 6px; font-size: 13px; color: #f0d78c; }
+      .slot { display: flex; gap: 6px; padding: 2px 0; border-top: 1px solid #3a4a62; }
+      .slot .face, .slot .ph { width: 42px; height: 42px; object-fit: cover; background: #1a2744; flex: none; }
+      .bar { height: 7px; background: #1a120e; border: 1px solid #5c5344; margin-top: 2px; }
+      .bar > span { display: block; height: 100%; }
+      .bar.hp > span { background: #3dbf4a; }
+      .bar.mp > span { background: #3a7bd5; }
+      .bar.exp > span { background: #d5c07a; }
+      .tags { margin-top: 2px; }
+      .tag { display: inline-block; margin: 0 2px 0 0; padding: 0 3px; border: 1px solid #d7b15a; color: #f0d78c; font-size: 10px; }
+      #hud .panel { background: rgba(8, 12, 18, .82); border: 2px solid #c6b27a; }
+      #dock {
+        display: none; position: absolute; right: 16px; bottom: 92px; z-index: 6; width: 460px;
+        color: #f4f0dc; pointer-events: auto;
+      }
+      #dock.open { display: grid; grid-template-columns: 1fr 1fr; }
+      #dock h3 { margin: 0 0 6px; color: #f0d78c; font-size: 14px; }
+      #dock .list button, #dock .detail { text-align: left; }
+      #dock .detail { padding: 8px; color: #f4f0dc; font-size: 13px; }
+      #status .who { align-items: center; }
+      #status .stand { width: 200px; min-height: 280px; background: #10275f; }
+      #status .memo { margin-top: 8px; padding: 6px; border: 1px solid #c6b27a; min-height: 48px; }
     </style>
   </head>
   <body>
@@ -111,6 +140,8 @@
         </div>
         <div id="banner"></div>
         <div id="brew" hidden></div>
+        <div id="party"></div>
+        <div id="dock"></div>
         <div id="status"></div>
         <div id="facility"></div>
         <div id="inv"></div>

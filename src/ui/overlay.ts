@@ -15,6 +15,9 @@ export class Overlay {
   private statusTab = 'status'
   private statusKey = ''
   private facilityKey = ''
+  private panel: '' | 'fight' | 'magic' | 'skill' | 'item' | 'camp' | 'cook' | 'craft' | 'interact' = ''
+  private panelKey = ''
+  private sawCombat = false
 
   constructor(private game: Game) {
     document.querySelectorAll('#clockbox button[data-cmd]').forEach((btn) => {
@@ -31,11 +34,67 @@ export class Overlay {
       const cmd = (ev.target as HTMLElement).closest('button')?.dataset.cmd ?? ''
       if (cmd) this.game.perform(cmd)
     })
+    document.getElementById('dock')?.addEventListener('click', (ev) => {
+      const cmd = (ev.target as HTMLElement).closest('button')?.dataset.act ?? ''
+      if (cmd) this.activate(cmd)
+    })
   }
 
   toggleStatus() {
     this.statusOpen = !this.statusOpen
     this.statusKey = ''
+  }
+
+  togglePanel(name: 'item' | 'camp') {
+    this.panel = this.panel === name ? '' : name
+    this.panelKey = ''
+  }
+
+  closePanels() {
+    this.panel = ''
+    this.panelKey = ''
+    if (this.statusOpen) {
+      this.statusOpen = false
+      this.statusKey = ''
+    }
+  }
+
+  interact() {
+    const choice = this.game.interactChoices()
+    if (choice.mode === 'target' && choice.actions.length === 1) {
+      this.game.perform(choice.actions[0].id)
+      this.hudKey = ''
+      return
+    }
+    this.panel = 'interact'
+    this.panelKey = ''
+  }
+
+  pickDigit(code: string): boolean {
+    if (!this.panel || !/^Digit[1-9]$/.test(code)) return false
+    const rows = this.panelRows()
+    const row = rows[Number(code.slice(5)) - 1]
+    if (row) this.activate(row.id)
+    return true
+  }
+
+  private activate(id: string) {
+    if (id === 'menu:back') {
+      if (this.panel === 'magic' || this.panel === 'skill') this.panel = 'fight'
+      else if (this.panel === 'cook' || this.panel === 'craft') this.panel = 'camp'
+      else if (this.panel !== 'fight') this.panel = ''
+      this.panelKey = ''
+      return
+    }
+    if (id === 'noop') return
+    if (id === 'menu:magic') { this.panel = 'magic'; this.panelKey = ''; return }
+    if (id === 'menu:skill') { this.panel = 'skill'; this.panelKey = ''; return }
+    if (id === 'menu:cook') { this.panel = 'cook'; this.panelKey = ''; return }
+    if (id === 'menu:craft') { this.panel = 'craft'; this.panelKey = ''; return }
+    if (id === 'status') { this.toggleStatus(); return }
+    this.game.perform(id)
+    this.hudKey = ''
+    this.panelKey = ''
   }
 
   update() {
@@ -71,31 +130,121 @@ export class Overlay {
       brew.textContent = rows.map((row) => row.line).join('\n')
     }
     this.updateHud()
+    this.paintParty()
+    this.paintDock()
     this.updateInventory()
     if (this.epoch !== game.state.epoch || !document.getElementById('log')) this.buildDebug()
     this.refreshDebug()
   }
 
   private updateHud() {
-    const actions = this.game.getActions()
-    const key = `${this.game.state.mode}|${this.game.state.buildMode}|${this.game.state.buildEdge}|${this.game.state.selectedBuilding}|${actions.map((a) => a.id + (a.primary ? '*' : '')).join('|')}`
+    const buttons = this.game.contextButtons()
+    const key = `${this.game.state.mode}|${this.game.state.zone}|${this.game.state.buildMode}|${this.game.state.combat ? 1 : 0}|${buttons.map((a) => a.id).join('|')}`
     const hud = document.getElementById('hud')
     if (!hud || key === this.hudKey) return
     this.hudKey = key
-    const buttons = actions.map((a) => `<button data-act="${esc(a.id)}">${esc(a.label)}${a.primary ? ' [E]' : ''}</button>`).join('')
-    const buildHint = this.game.state.buildMode
-      ? 'B: 建築モードON/OFF　Q: 回転　E: 設置　X: 撤去'
-      : 'B: 建築モードON/OFF'
-    hud.innerHTML = `<div class="panel"><div class="hint">${this.game.state.mode === 'dungeon'
-      ? 'ダンジョン: W前進 A左 D右 S後退 C休憩　戦闘: F戦う X防御 V逃走　I: 所持'
-      : `フィールド: WASD移動　ドラッグで視点　E操作 F攻撃 R飲む G食べる I: 所持　${buildHint}　ダンジョンB: キャンプ`}</div><div class="row">${buttons}</div></div>`
+    const buildHint = this.game.state.buildMode ? '　Q: 回転　E: 設置　X: 撤去' : ''
+    const where = this.game.state.mode === 'dungeon'
+      ? 'ダンジョン: W前進 A左 D右 S後退'
+      : 'フィールド: WASD移動　ドラッグで視点'
+    const row = buttons.map((a) => `<button data-act="${esc(a.id)}">${esc(a.label)}</button>`).join('')
+    hud.innerHTML = `<div class="panel"><div class="hint">${where}　E操作/攻撃　R飲む　G食べる${buildHint}</div><div class="row">${row}</div>`
+      + `<div class="hint">C ステータス　B ${this.game.state.mode === 'dungeon' ? 'キャンプ' : '建築'}　ドラッグ/WASD 視点　E 操作/攻撃　R 飲む　G 食べる　L 所持　I 持ち物　ESC メニュー</div></div>`
     hud.querySelectorAll('button[data-act]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.game.perform((btn as HTMLButtonElement).dataset.act ?? '')
         this.hudKey = ''
       })
     })
-    this.updateInventory()
+  }
+
+  private paintParty() {
+    const root = document.getElementById('party')
+    if (!root) return
+    const members = [this.game.player, ...this.game.companions]
+    const key = members.map((a) => `${a.id}:${a.hp.toFixed(0)}:${a.mp.toFixed(0)}:${a.debuffs.map((d) => d.id).join(',')}:${a.traumaPoints.toFixed(0)}`).join('|')
+    if (key === root.dataset.key) return
+    root.dataset.key = key
+    const cards = members.map((a) => {
+      const hp = a.maxHp > 0 ? Math.max(0, Math.min(100, (a.hp / a.maxHp) * 100)) : 0
+      const mp = a.maxMp > 0 ? Math.max(0, Math.min(100, (a.mp / a.maxMp) * 100)) : 0
+      const tags = [
+        ...a.debuffs.map((d) => d.name),
+        a.traumaPoints > 0 ? 'トラウマ' : '',
+        a.abducted ? '拉致' : '',
+      ].filter(Boolean)
+      return `<div class="slot">${img(a.profile.face, 'face')}<div><b>${esc(a.name)}</b> <span class="hint">Lv —</span><br>`
+        + `HP ${a.hp.toFixed(0)}/${a.maxHp}<div class="bar hp"><span style="width:${hp}%"></span></div>`
+        + `MP ${a.mp.toFixed(0)}/${a.maxMp}<div class="bar mp"><span style="width:${mp}%"></span></div>`
+        + `<div class="tags">${tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div></div></div>`
+    }).join('')
+    const empty = Array.from({ length: Math.max(0, 6 - members.length) }, () => `<div class="slot"><div class="ph">—</div><div>— （未編成）</div></div>`).join('')
+    root.innerHTML = `<div class="gold" style="padding:8px"><h3>パーティー (${members.length}/6)</h3>${cards}${empty}</div>`
+    markMissing(root)
+  }
+
+  private paintDock() {
+    const root = document.getElementById('dock')
+    if (!root) return
+    const combat = !!this.game.state.combat
+    if (combat && !this.sawCombat) this.panel = 'fight'
+    this.sawCombat = combat
+    if (!combat && (this.panel === 'fight' || this.panel === 'magic' || this.panel === 'skill')) this.panel = ''
+    if (!this.panel) {
+      root.classList.remove('open')
+      if (root.innerHTML) root.innerHTML = ''
+      this.panelKey = ''
+      return
+    }
+    const rows = this.panelRows()
+    const title = this.panelTitle()
+    const key = `${this.panel}|${title}|${rows.map((r) => r.id + r.label).join('|')}`
+    if (key === this.panelKey) {
+      root.classList.add('open')
+      return
+    }
+    this.panelKey = key
+    const selected = rows[0]
+    root.classList.add('open')
+    root.innerHTML = `<div class="gold" style="padding:8px"><h3>${esc(title)}</h3><div class="list">`
+      + rows.map((r, i) => `<button data-act="${esc(r.id)}"${r.enabled ? '' : ' disabled'}>${i + 1} ${esc(r.label)}</button>`).join('')
+      + `<button data-act="menu:back">戻る</button></div></div>`
+      + `<div class="gold detail">${esc(selected?.detail || '説明はない。')}</div>`
+  }
+
+  private panelTitle(): string {
+    if (this.panel === 'fight') return '戦う（コマンド）'
+    if (this.panel === 'magic') return '魔法'
+    if (this.panel === 'skill') return 'スキル'
+    if (this.panel === 'item') return 'アイテム（所持品）'
+    if (this.panel === 'camp') return 'キャンプ（Bキー）'
+    if (this.panel === 'cook') return '調理'
+    if (this.panel === 'craft') return '工作'
+    if (this.panel === 'interact') return this.game.interactChoices().mode === 'free' ? '操作（対象なし）' : '操作'
+    return ''
+  }
+
+  private panelRows(): { id: string; label: string; detail: string; enabled: boolean }[] {
+    if (this.panel === 'fight') return this.game.fightMenu()
+    if (this.panel === 'magic') {
+      const rows = this.game.magicMenu()
+      return rows.length ? rows : [{ id: 'noop', label: '使える魔法がない', detail: '精神力がある魔法がない。', enabled: false }]
+    }
+    if (this.panel === 'skill') return [{ id: 'noop', label: '使える技能がない', detail: '技能は戦闘の式の中で育ち、ここから発動しない。', enabled: false }]
+    if (this.panel === 'item') {
+      const rows = this.game.itemMenu()
+      return rows.length ? rows : [{ id: 'noop', label: '使える持ち物がない', detail: '食べ物、清水、巻物だけが出る。', enabled: false }]
+    }
+    if (this.panel === 'camp') return this.game.campMenu()
+    if (this.panel === 'cook' || this.panel === 'craft') {
+      const rows = this.game.stationMenu(this.panel)
+      return rows.length ? rows : [{ id: 'noop', label: '設備が近くにない', detail: this.panel === 'cook' ? '焚火が要る。' : '作業台が要る。', enabled: false }]
+    }
+    if (this.panel === 'interact') {
+      const choice = this.game.interactChoices()
+      return choice.actions.length ? choice.actions : [{ id: 'noop', label: 'できることがない', detail: '', enabled: false }]
+    }
+    return []
   }
 
   private buildDebug() {
@@ -398,44 +547,60 @@ export class Overlay {
     this.statusKey = key
     const tabs = [
       ['status', '状態'],
-      ['stats', '能力'],
-      ['traits', '特性'],
-      ['skills', '技能'],
-      ['gear', '装備'],
+      ['stats', 'ステータス'],
+      ['skills', 'トリート・スキル'],
+      ['gear', '装備・所持'],
     ]
     const list = members.map((a) => {
-      const row = a.profile.row === 'back' ? '後衛' : '前衛'
-      return `<button class="who${a.id === actor.id ? ' on' : ''}" data-cmd="member:${esc(a.id)}">${img(a.profile.face, 'face')}<span>${esc(a.name)}<br><span class="hint">${row}</span></span></button>`
+      const hp = a.maxHp > 0 ? Math.max(0, Math.min(100, (a.hp / a.maxHp) * 100)) : 0
+      const mp = a.maxMp > 0 ? Math.max(0, Math.min(100, (a.mp / a.maxMp) * 100)) : 0
+      return `<button class="who${a.id === actor.id ? ' on' : ''}" data-cmd="member:${esc(a.id)}">${img(a.profile.face, 'face')}<span>${esc(a.name)} <span class="hint">Lv —</span><br>`
+        + `HP<div class="bar hp"><span style="width:${hp}%"></span></div>MP<div class="bar mp"><span style="width:${mp}%"></span></div></span></button>`
     }).join('')
+    const hp = actor.maxHp > 0 ? Math.max(0, Math.min(100, (actor.hp / actor.maxHp) * 100)) : 0
+    const mp = actor.maxMp > 0 ? Math.max(0, Math.min(100, (actor.mp / actor.maxMp) * 100)) : 0
+    const klass = actor.profile.archetypeName || '—'
     root.classList.add('open')
-    root.innerHTML = `<div class="members">${list}<button data-cmd="status-close">閉じる</button></div>`
-      + `<div class="page">${img(actor.profile.standee, 'stand')}<h3>${esc(actor.name)}</h3>`
+    root.innerHTML = `<div class="members"><h3>ステータス</h3>${list}<div class="hint">1 / 1</div><button data-cmd="status-close">閉じる</button></div>`
+      + `<div class="page">${img(actor.profile.standee, 'stand')}<h3>${esc(actor.name)} <span class="hint">Lv —</span></h3>`
+      + `<div class="hint">${esc(klass)}　${actor.profile.row === 'back' ? '後衛' : '前衛'}</div>`
+      + `HP ${actor.hp.toFixed(0)}/${actor.maxHp}<div class="bar hp"><span style="width:${hp}%"></span></div>`
+      + `MP ${actor.mp.toFixed(0)}/${actor.maxMp}<div class="bar mp"><span style="width:${mp}%"></span></div>`
+      + `EXP —<div class="bar exp"><span style="width:0%"></span></div>`
       + `<div class="tabs">${tabs.map(([id, label]) => `<button data-cmd="tab:${id}"${id === this.statusTab ? ' class="on"' : ''}>${label}</button>`).join('')}</div>`
       + `<div>${this.statusBody(actor)}</div></div>`
     markMissing(root)
   }
 
   private statusBody(actor: Game['player']): string {
-    const p = actor.profile
     const snap = this.game.snapshot().actors.find((a) => a.id === actor.id)
     if (this.statusTab === 'stats') {
-      return Object.entries(snap?.stats ?? {}).map(([id, value]) => `${esc(this.game.content.stats.get(id)?.name ?? id)} ${value}`).join('<br>')
-    }
-    if (this.statusTab === 'traits') {
-      return esc(actor.traits.map((id) => this.game.content.traits.get(id)?.name ?? id).join('、') || 'なし')
+      return `<b>基礎能力</b><br>` + Object.entries(snap?.stats ?? {}).map(([id, value]) => {
+        const bonus = value - (actor.stats[id] ?? value)
+        const mark = bonus ? ` (${bonus > 0 ? '+' : ''}${bonus})` : ''
+        return `${esc(this.game.content.stats.get(id)?.name ?? id)} ${actor.stats[id] ?? value}${mark}`
+      }).join('<br>')
     }
     if (this.statusTab === 'skills') {
-      return Object.entries(actor.skills).map(([id, row]) => `${esc(this.game.content.skills.get(id)?.name ?? id)} Lv${row.level}`).join('<br>') || 'なし'
+      const traits = actor.traits.map((id) => this.game.content.traits.get(id)?.name ?? id).join('、') || 'なし'
+      const skills = Object.entries(actor.skills).map(([id, row]) => `${esc(this.game.content.skills.get(id)?.name ?? id)} Lv${row.level}`).join('<br>') || 'なし'
+      return `<b>特性</b><br>${esc(traits)}<br><b>技能</b><br>${skills}`
     }
     if (this.statusTab === 'gear') {
-      return snap?.equipment.slots.filter((s) => s.item).map((s) => `${esc(s.label)} ${esc(s.name)}`).join('<br>') || 'なし'
+      const worn = snap?.equipment.slots.filter((s) => s.item).map((s) => `${esc(s.label)} ${esc(s.name)}`).join('<br>') || 'なし'
+      const bag = actor.inventory.map((s) => `${esc(this.game.itemName(s.id))} x${s.n}`).join('<br>') || 'なし'
+      return `<b>装備</b><br>${worn}<br><b>所持</b><br>${bag}`
     }
-    const sizes = p.bust == null ? '' : `<br>B${p.bust} W${p.waist} H${p.hip} ${esc(p.cup)}カップ`
-    const age = p.age == null ? '' : `${p.age}歳 `
-    return `${esc(this.game.where(actor))}<br>HP ${actor.hp.toFixed(0)}/${actor.maxHp}　MP ${actor.mp.toFixed(0)}/${actor.maxMp}<br>`
-      + `${p.row === 'back' ? '後衛' : '前衛'} ${age}${esc(p.archetypeName)}<br>`
-      + `体温 ${actor.bodyTemp.toFixed(1)}　トラウマ ${actor.traumaPoints.toFixed(0)}<br>`
-      + esc(p.blurb) + sizes
+    const needs = ['fatigue', 'hunger', 'thirst', 'cleanliness'].map((id) => {
+      const name = this.game.content.needs.get(id)?.name ?? id
+      const value = actor.needs[id] ?? 0
+      return `${esc(name)} ${value.toFixed(0)}（${esc(this.game.needWord(actor, id))}）`
+    }).join('<br>')
+    const changes = actor.debuffs.map((d) => `${esc(d.name)} ${d.remainingMin == null ? '持続' : `残${Math.ceil(d.remainingMin)}分`}`).join('<br>') || 'なし'
+    const worn = snap?.equipment.slots.filter((s) => s.item).map((s) => `${esc(s.label)} ${esc(s.name)}`).join('、') || 'なし'
+    return `<b>現在の状態</b><br>${esc(this.game.where(actor))}<br>体温 ${actor.bodyTemp.toFixed(1)}<br>${needs}`
+      + `<br><b>状態変化</b><br>${changes}<br><b>装備</b><br>${worn}`
+      + `<div class="memo">${esc(actor.profile.blurb || 'メモはない。')}</div>`
   }
 
   private paintFacility() {

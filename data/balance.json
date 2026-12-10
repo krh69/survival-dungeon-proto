@@ -208,6 +208,38 @@
         "rescueRewardId": "coin",
         "rescueRewardN": 12
       }
+    },
+    {
+      "id": "tune_interact",
+      "name": "操作",
+      "category": "interact",
+      "flavor": "対象がないとき E は前提のない行動だけを出す。状態の言葉とキャンプの説明もここ。",
+      "params": {
+        "free": ["care:relief:open", "care:sleep:nap"],
+        "needWords": [
+          { "higherIsBetter": true, "min": 80, "label": "良好" },
+          { "higherIsBetter": true, "min": 40, "label": "平常" },
+          { "higherIsBetter": true, "min": 15, "label": "低下" },
+          { "higherIsBetter": true, "min": 0, "label": "危険" },
+          { "higherIsBetter": false, "min": 80, "label": "限界" },
+          { "higherIsBetter": false, "min": 40, "label": "高まり" },
+          { "higherIsBetter": false, "min": 15, "label": "平常" },
+          { "higherIsBetter": false, "min": 0, "label": "良好" }
+        ],
+        "fight": [
+          { "id": "combat_fight", "name": "攻撃", "detail": "敵1体に攻撃する。消費: —" },
+          { "id": "menu:skill", "name": "スキル", "detail": "使える技能はない。技能は戦闘の式の中で育つ。" },
+          { "id": "menu:magic", "name": "魔法", "detail": "覚えている魔法を放つ。" },
+          { "id": "combat_defend", "name": "防御", "detail": "次の攻撃に備える。消費: —" },
+          { "id": "combat_flee", "name": "逃げる", "detail": "戦闘から離れる。失敗すると攻撃を受ける。" }
+        ],
+        "camp": [
+          { "id": "dungeon_camp", "name": "休む", "where": "dungeon", "detail": "その場で休む。疲労は戻るが、奇襲されることがある。消費: —" },
+          { "id": "care:sleep:nap", "name": "昼寝", "where": "field", "detail": "少し横になって疲労を減らす。消費: —" },
+          { "id": "menu:cook", "name": "調理", "where": "any", "detail": "近くの火で食事を作る。火がなければできない。" },
+          { "id": "menu:craft", "name": "工作", "where": "any", "detail": "近くの作業台で簡単なものを作る。" }
+        ]
+      }
     }
   ]
 }
