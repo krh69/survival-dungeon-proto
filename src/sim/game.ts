@@ -320,6 +320,7 @@ export class Game {
     else if (head === 'guild_quests') this.log('action', '冒険者ギルド: 手続き型の依頼は未実装')
     else if (head === 'faction_look') this.log('action', '敵対勢力: 未実装')
     else if (head === 'hire') this.hireCandidate(parts[1] ?? '')
+    else if (head === 'party_toggle') this.toggleParty(parts[1] ?? '')
     else if (head === 'stray_join') this.resolveStray('join')
     else if (head === 'stray_reward') this.resolveStray('reward')
     else this.log('system', `未知の操作 ${id}`)
@@ -935,6 +936,7 @@ export class Game {
         row: actor.profile.row,
         profile: { ...actor.profile },
         inParty: actor.inParty,
+        party: actor.party,
         traumatized: actor.traumatized,
         abducted: actor.abducted,
         trauma: this.traumaView(actor),
@@ -1013,6 +1015,10 @@ export class Game {
       worldZone: this.state.worldZone,
       facility: this.state.facility,
       candidates: this.state.candidates.map((c) => ({ id: c.id, name: c.name, stats: { ...c.stats }, traits: [...c.traits], skills: [...c.skills], profile: { ...c.profile } })),
+      roster: this.companions.map((c) => ({ id: c.id, name: c.name, party: c.party, inDungeon: c.inParty })),
+      party: this.companions.filter((c) => c.party).map((c) => ({ id: c.id, name: c.name })),
+      partyCap: this.partyCap(),
+      rosterCap: this.rosterCap(),
       farm: this.state.farm ? { ...this.state.farm, name: this.content.crops.get(this.state.farm.cropId)?.name ?? '' } : null,
       dataFiles: this.content.files.map((f) => ({ ...f })),
       catalog: catalog(this.content),
@@ -1032,7 +1038,14 @@ export class Game {
       if (place.category === 'place_chara') {
         const chara = this.content.charas.get(ref)
         if (!chara) continue
-        if (chara.category === 'avatar' || chara.category === 'companion') actors.push(this.makeActor(chara, pos, yaw))
+        if (chara.category === 'avatar' || chara.category === 'companion') {
+          const actor = this.makeActor(chara, pos, yaw)
+          if (chara.category === 'companion') {
+            this.assignSlot(actor, this.starterSlot())
+            actor.party = true
+          }
+          actors.push(actor)
+        }
         else if (chara.category === 'animal') {
           entities.push(this.makeEntity({
             uid: place.id,
@@ -1143,6 +1156,7 @@ export class Game {
       aiTargetUid: null,
       aiTargetPos: null,
       inParty: false,
+      party: false,
       traumatized: false,
       traumaPoints: 0,
       abducted: false,
@@ -1718,6 +1732,9 @@ export class Game {
       if (c.abducted) {
         c.inParty = false
         this.log('ai', `${c.name}は連れ去られたまま戻らない`)
+      } else if (!c.party) {
+        c.inParty = false
+        this.log('ai', `${c.name}は待機なので拠点に残る`)
       } else if (!ch || c.traumatized || ch.params.joinExpedition === false) {
         c.inParty = false
         this.log('ai', `${c.name}は拠点に残る`)
@@ -1800,8 +1817,8 @@ export class Game {
         const reward = this.itemName(String(tuningRec(this.content, 'party').params.rescueRewardId ?? 'coin'))
         const n = pNum(tuningRec(this.content, 'party'), 'rescueRewardN')
         actions.push({ id: 'stray_reward', label: `報酬を受け取る（${reward}x${n}）`, enabled: true })
-        const full = this.companions.length >= this.partyLimit()
-        actions.push({ id: 'stray_join', label: full ? '仲間にする（満員）' : `${d.stray.name}を仲間にする`, enabled: !full })
+        const full = this.companions.length >= this.rosterCap()
+        actions.push({ id: 'stray_join', label: full ? '仲間にする（名簿が一杯）' : `${d.stray.name}を仲間にする`, enabled: !full })
       }
       if (this.state.campMenu) {
         for (const camp of this.content.camps.values()) actions.push({ id: `camp_build:${camp.id}`, label: `キャンプ:${camp.name}`, enabled: true })
@@ -2669,9 +2686,23 @@ export class Game {
     if (id === 'guild' && this.state.candidates.length === 0) this.rollCandidates()
   }
 
-  partyLimit(): number {
-    const n = pNum(tuningRec(this.content, 'party'), 'maxCompanions')
+  partyCap(): number {
+    const n = pNum(tuningRec(this.content, 'party'), 'partyCap')
     return n > 0 ? n : 5
+  }
+
+  rosterCap(): number {
+    const n = pNum(tuningRec(this.content, 'party'), 'rosterCap')
+    return n > 0 ? n : 9
+  }
+
+  partyCount(): number {
+    return this.companions.filter((c) => c.party).length
+  }
+
+  /** @deprecated use partyCap. Kept so older calls still mean the active party size. */
+  partyLimit(): number {
+    return this.partyCap()
   }
 
   where(actor: Actor): string {
@@ -2734,7 +2765,7 @@ export class Game {
     const n = Math.max(1, pNum(tuningRec(this.content, 'party'), 'candidateCount') || 3)
     this.state.candidates = []
     for (let i = 0; i < n; i++) {
-      const person = generatePerson(this.content, this.rng, `recruit_${this.state.uidSerial++}`)
+      const person = generatePerson(this.content, this.rng, `cand_${this.state.uidSerial++}`)
       this.state.candidates.push(person)
       this.log('action', `候補 ${person.name}（${person.profile.row === 'back' ? '後衛' : '前衛'}・${person.profile.archetypeName}） ${person.profile.blurb}`)
     }
@@ -2744,7 +2775,7 @@ export class Game {
     if (this.state.zone !== 'community' || this.state.facility !== 'guild') return this.fail('ギルドにいない')
     const person = this.state.candidates.find((c) => c.id === id)
     if (!person) return this.fail('その人はもういない')
-    if (this.companions.length >= this.partyLimit()) return this.fail(`仲間は${this.partyLimit()}人まで`)
+    if (this.companions.length >= this.rosterCap()) return this.fail(`名簿は${this.rosterCap()}人まで`)
     this.state.candidates = this.state.candidates.filter((c) => c.id !== id)
     this.adopt(person, false)
   }
@@ -2767,13 +2798,13 @@ export class Game {
 
   debugOfferStray() {
     if (this.state.mode !== 'dungeon' || !this.state.dungeon) return
-    this.offerStray(this.rng, `stray_${this.state.uidSerial++}`)
+    this.offerStray(this.rng, `straytmp_${this.state.uidSerial++}`)
   }
 
   private offerStray(rng: Rng = this.rng, id?: string) {
     const d = this.state.dungeon
     if (!d) return
-    const person = generatePerson(this.content, rng, id ?? `stray_${d.floor}_${d.x}_${d.y}`)
+    const person = generatePerson(this.content, rng, id ?? `straytmp_${d.floor}_${d.x}_${d.y}`)
     d.stray = person
     this.log('action', `遭難者 ${person.profile.blurb} 報酬にするか、仲間にするか。`)
   }
@@ -2783,7 +2814,7 @@ export class Game {
     const person = d?.stray
     if (!d || !person) return this.fail('遭難者はいない')
     if (choice === 'join') {
-      if (this.companions.length >= this.partyLimit()) return this.fail(`仲間は${this.partyLimit()}人まで`)
+      if (this.companions.length >= this.rosterCap()) return this.fail(`名簿は${this.rosterCap()}人まで`)
       d.stray = null
       this.adopt(person, true)
       return
@@ -2798,10 +2829,11 @@ export class Game {
 
   private adopt(person: GeneratedPerson, inDungeon: boolean) {
     const template = this.content.charas.get('companion')
+    const slot = this.freeSlot()
     if (!template) return this.fail('仲間の型がない')
+    if (!slot) return this.fail(`名簿は${this.rosterCap()}人まで`)
     const home = { x: this.player.home.x + 0.8, y: 0, z: this.player.home.z }
     const actor = this.makeActor(template, home, 0)
-    actor.id = person.id
     actor.name = person.name
     actor.stats = { ...person.stats }
     actor.traits = [...person.traits]
@@ -2811,17 +2843,62 @@ export class Game {
     actor.maxMp = person.mp
     actor.equipment = readEquipment(person.equipment)
     actor.inventory = []
-    actor.profile = { ...person.profile, face: person.profile.face, standee: person.profile.standee }
+    actor.profile = { ...person.profile }
+    this.assignSlot(actor, slot)
     const baseHp = pNum(template, 'hp')
     actor.hp = baseHp
     actor.maxHp = baseHp
     applyHpBonus(actor, derivedStats(this, actor).hpBonus)
-    actor.inParty = inDungeon && this.state.mode === 'dungeon'
+    const active = this.partyCount() < this.partyCap()
+    actor.party = active
+    actor.inParty = active && inDungeon && this.state.mode === 'dungeon'
     actor.home = home
     actor.pos = { ...home }
     this.state.actors.push(actor)
     const row = actor.profile.row === 'back' ? '後衛' : '前衛'
-    this.log('action', `${actor.name}が仲間に加わった（${row}） ${actor.profile.blurb}`)
+    const seat = active ? 'パーティ' : '待機'
+    this.log('action', `${actor.name}が${seat}に加わった（${actor.id}・${row}）${inDungeon && !active ? '。ダンジョンのパーティは一杯なので拠点で待つ' : ''} ${actor.profile.blurb}`)
+  }
+
+  private toggleParty(id: string) {
+    if (this.state.mode === 'dungeon') return this.fail('ダンジョンでは編成できない')
+    if (this.state.zone !== 'base') return this.fail('拠点で編成する')
+    const actor = this.companions.find((c) => c.id === id)
+    if (!actor) return this.fail('その仲間はいない')
+    if (actor.party) {
+      actor.party = false
+      this.log('action', `${actor.name}を待機にした`)
+      return
+    }
+    if (this.partyCount() >= this.partyCap()) return this.fail(`パーティは${this.partyCap()}人まで`)
+    actor.party = true
+    this.log('action', `${actor.name}をパーティに入れた`)
+  }
+
+  private starterSlot(): string {
+    const id = tuningRec(this.content, 'party').params.starterSlot
+    return typeof id === 'string' ? id : this.rosterSlots()[0] ?? 'mate_01'
+  }
+
+  private rosterSlots(): string[] {
+    const raw = tuningRec(this.content, 'party').params.slots
+    return Array.isArray(raw) ? raw.filter((id): id is string => typeof id === 'string') : []
+  }
+
+  private freeSlot(): string | undefined {
+    const used = new Set(this.companions.map((c) => c.id))
+    return this.rosterSlots().find((id) => !used.has(id))
+  }
+
+  private assignSlot(actor: Actor, slot: string) {
+    actor.id = slot
+    actor.profile.face = this.slotImage('facePattern', slot)
+    actor.profile.standee = this.slotImage('standeePattern', slot)
+  }
+
+  private slotImage(key: 'facePattern' | 'standeePattern', slot: string): string {
+    const pattern = tuningRec(this.content, 'party').params[key]
+    return typeof pattern === 'string' ? pattern.replaceAll('{slot}', slot) : ''
   }
 
   private enterWorldMap() {

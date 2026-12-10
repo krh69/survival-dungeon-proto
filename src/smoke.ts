@@ -608,7 +608,7 @@ function main() {
   fire.fuelMin = 800
   g.teleport('player', fire.pos.x, fire.pos.z)
   g.advance(6)
-  const resting = g.state.actors.find((a) => a.id === 'companion')?.busy
+  const resting = g.state.actors.find((a) => a.id === g.companion.id)?.busy
   check(resting?.payload.mode === 'rest', `companion is bedridden (${resting?.label ?? 'none'})`)
   g.advance(900)
   check(!g.companion.traumatized && g.companion.traumaPoints === 0, `companion trauma cleared by bedrest ${g.companion.traumaPoints}`)
@@ -1053,7 +1053,7 @@ function main() {
   g.advance(14)
   g.teleport('companion', bench!.pos.x + 0.6, bench!.pos.z)
   check(g.equipGear('player', 'companion', 'wooden_shield'), 'equip shield on the companion')
-  const shield = g.snapshot().actors.find((a) => a.id === 'companion')!.equipment.slots.find((s) => s.id === 'shield')
+  const shield = g.snapshot().actors.find((a) => a.id === g.companion.id)!.equipment.slots.find((s) => s.id === 'shield')
   check(shield?.item === 'wooden_shield' && shield.label === '盾', 'companion shield slot')
   check(g.unequipGear('player', 'underwear'), 'unequip underwear')
   check(g.count('player', 'cloth_underwear') === 1, 'underwear returns to inventory')
@@ -1257,19 +1257,26 @@ function main() {
     check(!problem, `${person.name} ${problem}`)
     check(g.snapshot().candidates.some((c) => c.id === person.id), 'candidate is in getState')
   }
-  while (g.companions.length < 5) {
+  check(g.companion.id === 'mate_01', `starter slot ${g.companion.id}`)
+  check(g.companion.profile.face === '/data/img/companion/mate_01/face.png', g.companion.profile.face)
+  check(g.companion.profile.standee === '/data/img/companion/mate_01/standees.png', g.companion.profile.standee)
+  while (g.partyCount() < g.partyCap()) {
     if (!g.state.candidates.length) {
       g.perform('guild_roll')
       for (const person of g.state.candidates) check(!bodyProblem(g.content, person), bodyProblem(g.content, person))
     }
-    const id = g.state.candidates[0].id
-    g.perform(`hire:${id}`)
-    check(g.state.actors.some((a) => a.id === id && a.profile.age !== null && a.profile.age >= 18), 'hired adult is an actor')
-    check(g.snapshot().actors.some((a) => a.id === id && a.profile.blurb.includes('歳')), 'hired actor is in getState')
+    const tempId = g.state.candidates[0].id
+    g.perform(`hire:${tempId}`)
+    check(!g.state.actors.some((a) => a.id === tempId), 'candidate temp id is not kept')
   }
-  check(g.companions.length === 5, 'party holds 5 companions')
-  if (g.state.candidates[0]) g.perform(`hire:${g.state.candidates[0].id}`)
-  check(g.companions.length === 5 && hasLog(g, '5人まで'), 'a sixth companion is refused')
+  check(g.partyCount() === 5 && g.companions.some((c) => c.id === 'mate_05'), 'active party is mate_01 through mate_05')
+  const waitingId = g.state.candidates[0]?.id
+  if (!waitingId) g.perform('guild_roll')
+  g.perform(`hire:${g.state.candidates[0].id}`)
+  const waiting = g.companions.find((c) => c.id === 'mate_06')
+  check(!!waiting && !waiting.party, 'sixth companion waits when the party is full')
+  check(g.snapshot().roster.some((r) => r.id === 'mate_06' && r.party === false), 'roster is in getState')
+  check(g.snapshot().party.length === 5, `party list is the active five (${g.snapshot().party.length})`)
   g.give('player', 'raw_meat', 1)
   const beforeGuild = g.state.tradeExp
   const coins = g.count('player', 'coin')
@@ -1291,9 +1298,16 @@ function main() {
   const homeAgain = g.state.zone
   check(homeAgain === 'base', 'base marker returns home')
   check(hasLog(g, '拠点へ戻った'), 'return home is logged')
+  g.perform('party_toggle:mate_02')
+  check(g.companions.find((c) => c.id === 'mate_02')?.party === false, 'base can bench a member')
+  g.perform('party_toggle:mate_02')
+  check(g.companions.find((c) => c.id === 'mate_02')?.party === true, 'base can restore a member')
 
   near(g, 'cave_mouth')
   g.perform('enter_cave')
+  g.perform('party_toggle:mate_01')
+  check(hasLog(g, 'ダンジョンでは編成できない'), 'dungeon refuses formation changes')
+  check(g.companion.inParty && !g.companions.find((c) => c.id === 'mate_06')?.inParty, 'waiting member stays home')
   g.debugOfferStray()
   const stray = live().dungeon?.stray
   check(!!stray && (stray.profile.age ?? 0) >= 18 && stray.profile.blurb.includes('歳'), 'dungeon stray is a generated adult')
@@ -1304,7 +1318,8 @@ function main() {
   check(g.companions.length === mates && !live().dungeon?.stray, 'reward does not hire')
   g.debugOfferStray()
   g.perform('stray_join')
-  check(g.companions.length === mates, 'a full party cannot take the stray')
+  const waited = g.companions.find((c) => c.id === 'mate_07')
+  check(g.companions.length === mates + 1 && !!waited && !waited.party && !waited.inParty, 'a full party sends the stray home to wait')
   const maze = live().dungeon!
   maze.stray = null
   let plain = false

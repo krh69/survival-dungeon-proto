@@ -68,6 +68,8 @@ export interface Actor {
   aiTargetUid: string | null
   aiTargetPos: Vec3 | null
   inParty: boolean
+  /** Selected for the active dungeon party. Stays set at the base. `inParty` is only the current trip. */
+  party: boolean
   traumatized: boolean
   traumaPoints: number
   abducted: boolean

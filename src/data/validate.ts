@@ -451,6 +451,22 @@ function crossCheck(c: Content, errors: DataError[]) {
   for (const cat of REQUIRED_TUNING) {
     if (!c.tuning.has(cat)) errors.push(err('balance.json', `tuning category がありません: ${cat}`))
   }
+  const partyTune = c.tuning.get('party')
+  const slots = partyTune?.params.slots
+  const rosterCap = partyTune?.params.rosterCap
+  const starterSlot = partyTune?.params.starterSlot
+  if (!Array.isArray(slots) || slots.length !== rosterCap) {
+    errors.push(err('balance.json', 'slots の数は rosterCap と一致させます', partyTune?.id))
+  }
+  if (typeof starterSlot !== 'string' || !Array.isArray(slots) || !slots.includes(starterSlot)) {
+    errors.push(err('balance.json', 'starterSlot は slots に必要です', partyTune?.id))
+  }
+  for (const key of ['facePattern', 'standeePattern']) {
+    const pattern = partyTune?.params[key]
+    if (typeof pattern !== 'string' || !pattern.includes('{slot}')) {
+      errors.push(err('balance.json', `${key} に {slot} が必要です`, partyTune?.id))
+    }
+  }
   const temps = [...c.needs.values()].filter((n) => n.category === 'temperature')
   if (temps.length !== 1) errors.push(err('needs.json', `temperature は1件必要です（今 ${temps.length}）`))
   if (c.dungeons.length < 1) errors.push(err('dungeon.json', '生成ルールがありません'))
