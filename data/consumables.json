@@ -21,7 +21,7 @@
       "name": "皮",
       "category": "material",
       "flavor": "獣から剥いだ皮。服や帽子の材料。",
-      "params": { "stackMax": 20 }
+      "params": { "stackMax": 20, "monsterDerived": true, "guildPrice": 8 }
     },
     {
       "id": "fiber",
@@ -91,21 +91,21 @@
       "name": "生肉",
       "category": "food",
       "flavor": "鹿から採った生の肉。焼いたほうが体にいい。",
-      "params": { "stackMax": 10, "traumaHeal": 0, "use": { "hunger": 8, "cleanliness": -8 } }
+      "params": { "stackMax": 10, "traumaHeal": 0, "monsterDerived": true, "guildPrice": 5, "use": { "hunger": 8, "cleanliness": -8 } }
     },
     {
       "id": "porx_meat",
       "name": "ポルクスの肉",
       "category": "food",
       "flavor": "ポルクスから採った獣肉。生でも食べられる。焼いたほうがいい。",
-      "params": { "stackMax": 10, "traumaHeal": 0, "use": { "hunger": 10, "cleanliness": -6 } }
+      "params": { "stackMax": 10, "traumaHeal": 0, "monsterDerived": true, "guildPrice": 9, "use": { "hunger": 10, "cleanliness": -6 } }
     },
     {
       "id": "cooked_meat",
       "name": "焼肉",
       "category": "food",
       "flavor": "焚火で焼いた肉。腹にしっかりたまる。",
-      "params": { "stackMax": 10, "traumaHeal": 12, "use": { "hunger": 40 } }
+      "params": { "stackMax": 10, "traumaHeal": 12, "monsterDerived": true, "guildPrice": 14, "use": { "hunger": 40 } }
     },
     {
       "id": "dirty_water",

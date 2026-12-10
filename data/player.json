@@ -16,6 +16,7 @@
         "hostile": false,
         "huntable": false,
         "bodyTemp": 36.6,
+        "row": "front",
         "equipment": { "weapon": "stone_knife", "body": "traveler_clothes" },
         "stats": { "str": 10, "int": 10, "pie": 10, "vit": 10, "agi": 10, "luk": 10 },
         "traits": [],

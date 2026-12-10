@@ -26,6 +26,7 @@ export const DATA_FILES: { file: string; schema: string }[] = [
   { file: 'camp.json', schema: 'camp.schema.json' },
   { file: 'crops.json', schema: 'crop.schema.json' },
   { file: 'worldmap.json', schema: 'worldmap.schema.json' },
+  { file: 'people.json', schema: 'people.schema.json' },
 ]
 
 export const REQUIRED_CARE: { category: string; mode: string }[] = [
@@ -41,6 +42,6 @@ export const REQUIRED_CARE: { category: string; mode: string }[] = [
   { category: 'sleep', mode: 'ground' },
 ]
 
-export const REQUIRED_TUNING = ['time', 'field', 'combat', 'penalty', 'regen', 'weather', 'abduction', 'trauma', 'brew', 'growth', 'formulas', 'facility', 'floor', 'encounter']
+export const REQUIRED_TUNING = ['time', 'field', 'combat', 'penalty', 'regen', 'weather', 'abduction', 'trauma', 'brew', 'growth', 'formulas', 'facility', 'floor', 'encounter', 'party']
 
 export const BUILDING_FUNCTIONS = ['sleep', 'cook', 'boil', 'heat', 'relief_bladder', 'relief_bowels', 'brew', 'craft', 'wash']

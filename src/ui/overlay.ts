@@ -10,11 +10,32 @@ export class Overlay {
   private invOpen = false
   private partnerKind: 'companion' | 'stash' | null = null
   private picked: { from: string; id: string } | null = null
+  private statusOpen = false
+  private statusId = 'player'
+  private statusTab = 'status'
+  private statusKey = ''
+  private facilityKey = ''
 
   constructor(private game: Game) {
     document.querySelectorAll('#clockbox button[data-cmd]').forEach((btn) => {
       btn.addEventListener('click', () => this.command((btn as HTMLButtonElement).dataset.cmd ?? ''))
     })
+    document.getElementById('status')?.addEventListener('click', (ev) => {
+      const cmd = (ev.target as HTMLElement).closest('button')?.dataset.cmd ?? ''
+      if (cmd === 'status-close') this.statusOpen = false
+      else if (cmd.startsWith('member:')) this.statusId = cmd.slice(7)
+      else if (cmd.startsWith('tab:')) this.statusTab = cmd.slice(4)
+      this.statusKey = ''
+    })
+    document.getElementById('facility')?.addEventListener('click', (ev) => {
+      const cmd = (ev.target as HTMLElement).closest('button')?.dataset.cmd ?? ''
+      if (cmd) this.game.perform(cmd)
+    })
+  }
+
+  toggleStatus() {
+    this.statusOpen = !this.statusOpen
+    this.statusKey = ''
   }
 
   update() {
@@ -207,6 +228,8 @@ export class Overlay {
     const pause = document.querySelector('button[data-cmd="pause"]')
     if (pause) pause.textContent = snap.paused ? '再生' : '停止'
     this.fillLog()
+    this.paintStatus()
+    this.paintFacility()
     const party = document.getElementById('dyn-party')
     if (party) {
       party.innerHTML = snap.actors.filter((a) => a.category === 'avatar' || a.category === 'companion').map((a) => {
@@ -355,6 +378,90 @@ export class Overlay {
     this.logSeq = seq
   }
 
+  private paintStatus() {
+    const root = document.getElementById('status')
+    if (!root) return
+    if (!this.statusOpen) {
+      root.classList.remove('open')
+      if (root.innerHTML) root.innerHTML = ''
+      this.statusKey = ''
+      return
+    }
+    const members = [this.game.player, ...this.game.companions]
+    if (!members.some((a) => a.id === this.statusId)) this.statusId = members[0]?.id ?? 'player'
+    const actor = members.find((a) => a.id === this.statusId) ?? members[0]
+    const key = `${this.statusId}|${this.statusTab}|${members.map((a) => a.id + a.hp.toFixed(0)).join(',')}|${actor?.profile.blurb ?? ''}`
+    if (!actor || key === this.statusKey) {
+      root.classList.add('open')
+      return
+    }
+    this.statusKey = key
+    const tabs = [
+      ['status', '状態'],
+      ['stats', '能力'],
+      ['traits', '特性'],
+      ['skills', '技能'],
+      ['gear', '装備'],
+    ]
+    const list = members.map((a) => {
+      const row = a.profile.row === 'back' ? '後衛' : '前衛'
+      return `<button class="who${a.id === actor.id ? ' on' : ''}" data-cmd="member:${esc(a.id)}">${img(a.profile.face, 'face')}<span>${esc(a.name)}<br><span class="hint">${row}</span></span></button>`
+    }).join('')
+    root.classList.add('open')
+    root.innerHTML = `<div class="members">${list}<button data-cmd="status-close">閉じる</button></div>`
+      + `<div class="page">${img(actor.profile.standee, 'stand')}<h3>${esc(actor.name)}</h3>`
+      + `<div class="tabs">${tabs.map(([id, label]) => `<button data-cmd="tab:${id}"${id === this.statusTab ? ' class="on"' : ''}>${label}</button>`).join('')}</div>`
+      + `<div>${this.statusBody(actor)}</div></div>`
+    markMissing(root)
+  }
+
+  private statusBody(actor: Game['player']): string {
+    const p = actor.profile
+    const snap = this.game.snapshot().actors.find((a) => a.id === actor.id)
+    if (this.statusTab === 'stats') {
+      return Object.entries(snap?.stats ?? {}).map(([id, value]) => `${esc(this.game.content.stats.get(id)?.name ?? id)} ${value}`).join('<br>')
+    }
+    if (this.statusTab === 'traits') {
+      return esc(actor.traits.map((id) => this.game.content.traits.get(id)?.name ?? id).join('、') || 'なし')
+    }
+    if (this.statusTab === 'skills') {
+      return Object.entries(actor.skills).map(([id, row]) => `${esc(this.game.content.skills.get(id)?.name ?? id)} Lv${row.level}`).join('<br>') || 'なし'
+    }
+    if (this.statusTab === 'gear') {
+      return snap?.equipment.slots.filter((s) => s.item).map((s) => `${esc(s.label)} ${esc(s.name)}`).join('<br>') || 'なし'
+    }
+    const sizes = p.bust == null ? '' : `<br>B${p.bust} W${p.waist} H${p.hip} ${esc(p.cup)}カップ`
+    const age = p.age == null ? '' : `${p.age}歳 `
+    return `${esc(this.game.where(actor))}<br>HP ${actor.hp.toFixed(0)}/${actor.maxHp}　MP ${actor.mp.toFixed(0)}/${actor.maxMp}<br>`
+      + `${p.row === 'back' ? '後衛' : '前衛'} ${age}${esc(p.archetypeName)}<br>`
+      + `体温 ${actor.bodyTemp.toFixed(1)}　トラウマ ${actor.traumaPoints.toFixed(0)}<br>`
+      + esc(p.blurb) + sizes
+  }
+
+  private paintFacility() {
+    const root = document.getElementById('facility')
+    if (!root) return
+    const view = this.game.facilityView()
+    if (!view) {
+      root.classList.remove('open')
+      if (root.innerHTML) root.innerHTML = ''
+      this.facilityKey = ''
+      return
+    }
+    const key = `${view.id}|${view.choices.map((c) => c.id).join(',')}|${view.line}`
+    if (key === this.facilityKey) {
+      root.classList.add('open')
+      return
+    }
+    this.facilityKey = key
+    root.classList.add('open')
+    root.innerHTML = `${view.background ? `<img class="fac-bg" alt="" src="${esc(view.background)}">` : '<div class="fac-bg ph">背景なし</div>'}`
+      + `${view.receptionist ? `<img class="fac-npc" alt="" src="${esc(view.receptionist)}">` : ''}`
+      + `<div class="fac-box"><p class="fac-line">${esc(view.name)}。${esc(view.line || view.note)}</p>`
+      + `<div class="row">${view.choices.map((c) => `<button data-cmd="${esc(c.id)}">${esc(c.label)}</button>`).join('')}</div></div>`
+    markMissing(root)
+  }
+
   private command(cmd: string) {
     const game = this.game
     if (cmd === 'json') download(game)
@@ -375,6 +482,7 @@ export class Overlay {
     else if (cmd === 'h6') game.setHour(6)
     else if (cmd === 'h12') game.setHour(12)
     else if (cmd === 'h22') game.setHour(22)
+    else if (cmd === 'status') this.toggleStatus()
   }
 }
 
@@ -401,6 +509,22 @@ function flavorLine(game: Game): string {
     best = `${rec.name}: ${rec.flavor}`
   }
   return best
+}
+
+function img(src: string, kind: 'face' | 'stand'): string {
+  return `<img class="${kind}" alt="" src="${esc(src)}">`
+}
+
+function markMissing(root: ParentNode) {
+  root.querySelectorAll('img').forEach((node) => {
+    const img = node as HTMLImageElement
+    img.addEventListener('error', () => {
+      const ph = document.createElement('div')
+      ph.className = `${img.className} ph`
+      ph.textContent = '画像なし'
+      img.replaceWith(ph)
+    })
+  })
 }
 
 function esc(s: string): string {

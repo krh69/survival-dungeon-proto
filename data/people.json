@@ -1,0 +1,160 @@
+{
+  "format": "people",
+  "formatVersion": 1,
+  "records": [
+    {
+      "id": "rules",
+      "name": "生成規則",
+      "category": "rules",
+      "flavor": "成人だけを作る。カップは H まで。文章はテンプレートで組む。",
+      "params": {
+        "minAge": 18,
+        "maxAge": 40,
+        "adultFloor": 18,
+        "cupCap": "H",
+        "cups": ["A", "B", "C", "D", "E", "F", "G", "H"],
+        "cupTable": [
+          { "min": 8, "cup": "A" },
+          { "min": 12, "cup": "B" },
+          { "min": 16, "cup": "C" },
+          { "min": 19, "cup": "D" },
+          { "min": 22, "cup": "E" },
+          { "min": 24, "cup": "F" },
+          { "min": 26, "cup": "G" },
+          { "min": 28, "cup": "H" }
+        ],
+        "sexLabel": { "female": "女性", "male": "男性" },
+        "faceDir": "/data/img/faces",
+        "standDir": "/data/img/standees"
+      }
+    },
+    {
+      "id": "blurb",
+      "name": "紹介文",
+      "category": "template",
+      "flavor": "名前・年齢・見た目・スリーサイズを一文に畳む。",
+      "params": {
+        "text": "{name}は{age}歳の{sexLabel}。{hairColor}の{hairstyle}に、{eyeShape}が{vibe}印象だ。バスト{bust}、ウエスト{waist}、ヒップ{hip}、{cup}カップ。"
+      }
+    },
+    {
+      "id": "frame_f",
+      "name": "女性の体格",
+      "category": "frame",
+      "flavor": "ウエストを基準に、ヒップとバストが離れすぎない範囲。",
+      "params": {
+        "sex": "female",
+        "waist": [58, 70],
+        "hipOverWaist": [18, 28],
+        "bustOverWaist": [14, 30],
+        "maxBustOverHip": 8
+      }
+    },
+    {
+      "id": "frame_m",
+      "name": "男性の体格",
+      "category": "frame",
+      "flavor": "胸囲の幅を狭くし、カップ表では低い側に収まる。",
+      "params": {
+        "sex": "male",
+        "waist": [72, 86],
+        "hipOverWaist": [-4, 6],
+        "bustOverWaist": [8, 16],
+        "maxBustOverHip": 14
+      }
+    },
+    {
+      "id": "surnames",
+      "name": "姓",
+      "category": "name",
+      "flavor": "苗字。",
+      "params": { "kind": "surname", "values": ["佐藤", "鈴木", "高橋", "田中", "伊藤", "渡辺", "山本", "中村", "小林", "加藤"] }
+    },
+    {
+      "id": "given_f",
+      "name": "女性の名",
+      "category": "name",
+      "flavor": "女性の名前。",
+      "params": { "kind": "given", "sex": "female", "values": ["結衣", "陽菜", "凛", "葵", "美咲", "さくら", "楓", "杏"] }
+    },
+    {
+      "id": "given_m",
+      "name": "男性の名",
+      "category": "name",
+      "flavor": "男性の名前。",
+      "params": { "kind": "given", "sex": "male", "values": ["蓮", "大翔", "樹", "湊", "悠真", "翔", "健", "海斗"] }
+    },
+    { "id": "hair_black", "name": "黒髪", "category": "hair", "flavor": "黒い髪。", "params": { "label": "黒髪" } },
+    { "id": "hair_brown", "name": "茶髪", "category": "hair", "flavor": "茶色い髪。", "params": { "label": "茶髪" } },
+    { "id": "hair_chestnut", "name": "栗髪", "category": "hair", "flavor": "栗色の髪。", "params": { "label": "栗髪" } },
+    { "id": "hair_blonde", "name": "金髪", "category": "hair", "flavor": "明るい髪。", "params": { "label": "金髪" } },
+    { "id": "style_short", "name": "短髪", "category": "hairstyle", "flavor": "短い髪。", "params": { "label": "短髪" } },
+    { "id": "style_long", "name": "ロング", "category": "hairstyle", "flavor": "長い髪。", "params": { "label": "ロング" } },
+    { "id": "style_tie", "name": "ひと結び", "category": "hairstyle", "flavor": "結んだ髪。", "params": { "label": "ひと結び" } },
+    { "id": "style_bob", "name": "ボブ", "category": "hairstyle", "flavor": "肩につく髪。", "params": { "label": "ボブ" } },
+    { "id": "eye_round", "name": "丸い目", "category": "eye", "flavor": "人懐こい目。", "params": { "shape": "丸い目", "vibe": "人懐こい" } },
+    { "id": "eye_narrow", "name": "切れ長の目", "category": "eye", "flavor": "冷静な目。", "params": { "shape": "切れ長の目", "vibe": "冷静な" } },
+    { "id": "eye_droop", "name": "垂れ目", "category": "eye", "flavor": "穏やかな目。", "params": { "shape": "垂れ目", "vibe": "穏やかな" } },
+    { "id": "eye_sharp", "name": "つり目", "category": "eye", "flavor": "気の強い目。", "params": { "shape": "つり目", "vibe": "気の強い" } },
+    {
+      "id": "swordsman",
+      "name": "剣士",
+      "category": "archetype",
+      "flavor": "前に出て剣を振る。",
+      "params": {
+        "row": "front",
+        "stats": { "str": 12, "int": 9, "pie": 9, "vit": 11, "agi": 11, "luk": 8 },
+        "traits": ["quick"],
+        "skills": ["sword", "one_handed", "tactics"],
+        "magic": [],
+        "mp": 0,
+        "equipment": { "weapon": "stone_knife", "body": "traveler_clothes" }
+      }
+    },
+    {
+      "id": "guardian",
+      "name": "守り手",
+      "category": "archetype",
+      "flavor": "前で槍を構える。",
+      "params": {
+        "row": "front",
+        "stats": { "str": 11, "int": 9, "pie": 10, "vit": 13, "agi": 9, "luk": 8 },
+        "traits": ["steady"],
+        "skills": ["strategy", "one_handed", "eye_of_mind"],
+        "magic": [],
+        "mp": 0,
+        "equipment": { "weapon": "wood_spear", "body": "traveler_clothes" }
+      }
+    },
+    {
+      "id": "scout",
+      "name": "目利き",
+      "category": "archetype",
+      "flavor": "後ろから様子を見る。",
+      "params": {
+        "row": "back",
+        "stats": { "str": 9, "int": 12, "pie": 10, "vit": 10, "agi": 11, "luk": 11 },
+        "traits": ["quick"],
+        "skills": ["eye_of_mind", "strategy", "tactics"],
+        "magic": [],
+        "mp": 0,
+        "equipment": { "weapon": "stone_knife", "body": "traveler_clothes" }
+      }
+    },
+    {
+      "id": "maker",
+      "name": "作り手",
+      "category": "archetype",
+      "flavor": "後ろで手を動かす。",
+      "params": {
+        "row": "back",
+        "stats": { "str": 11, "int": 10, "pie": 9, "vit": 12, "agi": 9, "luk": 9 },
+        "traits": ["steady"],
+        "skills": ["craft", "two_handed", "tactics"],
+        "magic": [],
+        "mp": 0,
+        "equipment": { "weapon": "stone_knife", "body": "traveler_clothes" }
+      }
+    }
+  ]
+}

@@ -16,7 +16,7 @@
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
         "name": { "type": "string", "minLength": 1 },
-        "category": { "type": "string", "enum": ["time", "field", "combat", "penalty", "regen", "weather", "abduction", "trauma", "brew", "growth", "formulas", "facility", "floor", "encounter"] },
+        "category": { "type": "string", "enum": ["time", "field", "combat", "penalty", "regen", "weather", "abduction", "trauma", "brew", "growth", "formulas", "facility", "floor", "encounter", "party"] },
         "flavor": { "type": "string", "minLength": 1 },
         "tags": { "type": "array", "items": { "type": "string" } },
         "params": { "type": "object" }

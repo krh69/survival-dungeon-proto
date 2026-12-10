@@ -9,6 +9,7 @@ import { generateMaze } from './sim/dungeon'
 import { containSprite, uniformPortraitScale } from './sim/portrait'
 import { brewYield } from './sim/brew'
 import { Game } from './sim/game'
+import { bodyProblem } from './sim/people'
 import { rollFloor, scaleMonster } from './sim/monsters'
 
 const fails: string[] = []
@@ -1245,6 +1246,37 @@ function main() {
   check(g.getActions().some((a) => a.id === 'trade:sell:hide') && g.getActions().some((a) => a.id === 'trade:sell:wood'), 'merged trade list')
   g.perform('notice:shop')
   check(hasLog(g, '開発度による在庫は未実装'), 'shop does not invent stock')
+  const shopOpen = g.state.facility
+  check(shopOpen === 'shop', 'shop opens a facility')
+  g.perform('notice:guild')
+  const guildOpen = g.state.facility
+  check(guildOpen === 'guild', 'guild opens a facility')
+  check(g.state.candidates.length === 3, 'guild offers 3 candidates')
+  for (const person of g.state.candidates) {
+    const problem = bodyProblem(g.content, person)
+    check(!problem, `${person.name} ${problem}`)
+    check(g.snapshot().candidates.some((c) => c.id === person.id), 'candidate is in getState')
+  }
+  while (g.companions.length < 5) {
+    if (!g.state.candidates.length) {
+      g.perform('guild_roll')
+      for (const person of g.state.candidates) check(!bodyProblem(g.content, person), bodyProblem(g.content, person))
+    }
+    const id = g.state.candidates[0].id
+    g.perform(`hire:${id}`)
+    check(g.state.actors.some((a) => a.id === id && a.profile.age !== null && a.profile.age >= 18), 'hired adult is an actor')
+    check(g.snapshot().actors.some((a) => a.id === id && a.profile.blurb.includes('歳')), 'hired actor is in getState')
+  }
+  check(g.companions.length === 5, 'party holds 5 companions')
+  if (g.state.candidates[0]) g.perform(`hire:${g.state.candidates[0].id}`)
+  check(g.companions.length === 5 && hasLog(g, '5人まで'), 'a sixth companion is refused')
+  g.give('player', 'raw_meat', 1)
+  const beforeGuild = g.state.tradeExp
+  const coins = g.count('player', 'coin')
+  g.perform('guild_sell:raw_meat')
+  check(g.count('player', 'coin') === coins + 5, `guild buys raw meat at 5 (${g.count('player', 'coin')})`)
+  check(g.state.tradeExp === beforeGuild + 5, 'guild buy adds trade exp')
+  check(g.getActions().some((a) => a.id === 'trade:sell:wood'), 'shop list is unchanged')
   const exp = g.state.tradeExp
   g.give('player', 'hide', 1)
   g.perform('trade:sell:hide')
@@ -1259,6 +1291,21 @@ function main() {
   const homeAgain = g.state.zone
   check(homeAgain === 'base', 'base marker returns home')
   check(hasLog(g, '拠点へ戻った'), 'return home is logged')
+
+  near(g, 'cave_mouth')
+  g.perform('enter_cave')
+  g.debugOfferStray()
+  const stray = live().dungeon?.stray
+  check(!!stray && (stray.profile.age ?? 0) >= 18 && stray.profile.blurb.includes('歳'), 'dungeon stray is a generated adult')
+  const purse = g.count('player', 'coin')
+  const mates = g.companions.length
+  g.perform('stray_reward')
+  check(g.count('player', 'coin') === purse + 12, `rescue reward is 12 coin (${g.count('player', 'coin')})`)
+  check(g.companions.length === mates && !live().dungeon?.stray, 'reward does not hire')
+  g.debugOfferStray()
+  g.perform('stray_join')
+  check(g.companions.length === mates, 'a full party cannot take the stray')
+  g.leaveDungeon(true)
 
   const snap = JSON.parse(JSON.stringify(g.snapshot())) as { mode: string; dataFiles: unknown[]; actors: { needs: unknown }[]; brews: unknown[] }
   check(snap.mode === 'field' && snap.dataFiles && snap.actors[0].needs && Array.isArray(snap.brews), 'snapshot is json')

@@ -52,6 +52,7 @@ export interface Content {
   camps: Map<string, Rec>
   crops: Map<string, Rec>
   zones: Map<string, Rec>
+  people: Map<string, Rec>
   imageWarnings: string[]
 }
 

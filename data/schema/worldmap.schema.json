@@ -22,7 +22,10 @@
       "properties": {
         "id": { "type": "string", "minLength": 1 },
         "name": { "type": "string", "minLength": 1 },
-        "note": { "type": "string", "minLength": 1 }
+        "note": { "type": "string", "minLength": 1 },
+        "background": { "type": "string" },
+        "receptionist": { "type": "string" },
+        "line": { "type": "string" }
       }
     },
     "record": {

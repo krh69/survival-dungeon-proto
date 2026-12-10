@@ -57,6 +57,11 @@ function indexMap(file: string, records: Rec[], map: Map<string, Rec>, errors: D
   }
 }
 
+function strArray(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return []
+  return raw.filter((v): v is string => typeof v === 'string')
+}
+
 function num(rec: Rec, key: string): number | null {
   const v = rec.params[key]
   return typeof v === 'number' ? v : null
@@ -93,6 +98,7 @@ export function buildContent(raws: RawFile[], schemas: RawFile[]): Content {
   const camps = new Map<string, Rec>()
   const crops = new Map<string, Rec>()
   const zones = new Map<string, Rec>()
+  const people = new Map<string, Rec>()
   const tuning = new Map<string, Rec>()
   let worldMeta = { size: 40, grid: 2 }
   let sizeMeta = { referenceWidth: 1280, referenceHeight: 720 }
@@ -125,6 +131,7 @@ export function buildContent(raws: RawFile[], schemas: RawFile[]): Content {
     'camp.json': camps,
     'crops.json': crops,
     'worldmap.json': zones,
+    'people.json': people,
   }
 
   for (const raw of raws) {
@@ -202,6 +209,7 @@ export function buildContent(raws: RawFile[], schemas: RawFile[]): Content {
     camps,
     crops,
     zones,
+    people,
     imageWarnings: [],
   }
 
@@ -273,6 +281,32 @@ function crossCheck(c: Content, errors: DataError[]) {
       }
     }
   }
+
+  for (const [id, rec] of c.consumables) {
+    if (rec.params.monsterDerived === true && typeof rec.params.guildPrice !== 'number') {
+      errors.push(err('consumables.json', 'monsterDerived には guildPrice が必要です', id))
+    }
+  }
+
+  for (const rec of c.people.values()) {
+    if (rec.category !== 'archetype') continue
+    for (const id of strArray(rec.params.skills)) {
+      if (!c.skills.has(id)) errors.push(err('people.json', `未知の技能 ${id}`, rec.id))
+    }
+    for (const id of strArray(rec.params.traits)) {
+      if (!c.traits.has(id)) errors.push(err('people.json', `未知の特性 ${id}`, rec.id))
+    }
+    const gear = rec.params.equipment
+    if (gear && typeof gear === 'object') {
+      for (const id of Object.values(gear as Record<string, unknown>)) {
+        if (typeof id === 'string' && id && !c.weapons.has(id) && !c.armor.has(id)) {
+          errors.push(err('people.json', `未知の装備 ${id}`, rec.id))
+        }
+      }
+    }
+  }
+  if (!c.people.get('rules')) errors.push(err('people.json', 'rules がありません'))
+  if (!c.people.get('blurb')) errors.push(err('people.json', 'template がありません'))
 
   for (const rec of c.tools.values()) {
     const accepts = rec.params.accepts

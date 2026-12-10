@@ -23,9 +23,30 @@
         "zoneHalf": 8,
         "arriveGap": 4,
         "placeholders": [
-          { "id": "guild", "name": "冒険者ギルド", "note": "手続き型の依頼は未実装" },
-          { "id": "shop", "name": "店", "note": "開発度による在庫は未実装。取引は今の売買表のまま" },
-          { "id": "factions", "name": "敵対勢力", "note": "未実装" }
+          {
+            "id": "guild",
+            "name": "冒険者ギルド",
+            "note": "手続き型の依頼は未実装",
+            "line": "雇い入れと、獣の獲物の買い取りをしている。",
+            "background": "/data/img/facilities/guild_bg.png",
+            "receptionist": "/data/img/facilities/guild_npc.png"
+          },
+          {
+            "id": "shop",
+            "name": "商店",
+            "note": "開発度による在庫は未実装。取引は今の売買表のまま",
+            "line": "今ある品だけを並べている。",
+            "background": "/data/img/facilities/shop_bg.png",
+            "receptionist": "/data/img/facilities/shop_npc.png"
+          },
+          {
+            "id": "factions",
+            "name": "敵対勢力",
+            "note": "未実装",
+            "line": "まだ何者とも目を合わせていない。",
+            "background": "/data/img/facilities/factions_bg.png",
+            "receptionist": "/data/img/facilities/factions_npc.png"
+          }
         ]
       }
     }

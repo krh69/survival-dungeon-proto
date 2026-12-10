@@ -68,6 +68,26 @@
       #item-pop { position: absolute; z-index: 5; background: #1c261c; border: 1px solid #d5c07a; border-radius: 6px; padding: 6px; display: flex; flex-direction: column; gap: 4px; }
       #item-pop[hidden] { display: none; }
       .inv-item { text-align: left; }
+      #status, #facility { display: none; }
+      #status.open {
+        display: grid; grid-template-columns: 230px 1fr; position: absolute; left: 16px; right: 16px; top: 16px; bottom: 72px;
+        z-index: 7; background: #0b1c4a; color: #f4f0dc; border: 4px solid #d8d2a4; box-shadow: inset 0 0 0 3px #16357a;
+        font-size: 14px; pointer-events: auto;
+      }
+      #status .members { border-right: 2px solid #d8d2a4; overflow: auto; padding: 8px; }
+      #status .page { padding: 10px 14px; overflow: auto; }
+      #status .who { display: flex; gap: 8px; width: 100%; text-align: left; margin: 0 0 6px; background: #10275f; }
+      #status .who.on { outline: 2px solid #f0d78c; }
+      #status .face, #status .ph, #facility .ph { width: 48px; height: 48px; object-fit: cover; background: #16357a; display: grid; place-items: center; font-size: 11px; color: #d8d2a4; }
+      #status .stand { width: 180px; min-height: 240px; object-fit: contain; background: #10275f; float: right; margin-left: 12px; }
+      #status .stand.ph { display: grid; place-items: center; }
+      #status .tabs { display: flex; gap: 4px; margin: 8px 0; clear: both; }
+      #status h3 { margin: 0 0 6px; color: #f0d78c; }
+      #facility.open { display: block; position: absolute; inset: 0; z-index: 6; pointer-events: auto; background: #1a120e; }
+      #facility .fac-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+      #facility .fac-npc { position: absolute; right: 6%; bottom: 22%; max-height: 68%; max-width: 34%; object-fit: contain; }
+      #facility .fac-box { position: absolute; left: 16px; right: 16px; bottom: 16px; background: rgba(8, 10, 16, .86); border: 3px solid #d8d2a4; padding: 10px 12px; color: #f4f0dc; }
+      #facility .fac-line { margin: 0 0 8px; }
     </style>
   </head>
   <body>
@@ -86,10 +106,13 @@
             <button data-cmd="h6">朝</button>
             <button data-cmd="h12">昼</button>
             <button data-cmd="h22">夜</button>
+            <button data-cmd="status">状態</button>
           </div>
         </div>
         <div id="banner"></div>
         <div id="brew" hidden></div>
+        <div id="status"></div>
+        <div id="facility"></div>
         <div id="inv"></div>
         <div id="item-pop" hidden></div>
         <div id="hud"></div>

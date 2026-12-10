@@ -57,6 +57,10 @@ function bindInput(game: Game, view: View, overlay: Overlay) {
       overlay.toggleInventory()
       return
     }
+    if (e.code === 'KeyP') {
+      overlay.toggleStatus()
+      return
+    }
     if (e.code === 'Tab' && overlay.cycleInventoryPartner()) {
       e.preventDefault()
       return

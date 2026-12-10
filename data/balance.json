@@ -195,6 +195,19 @@
         "groupNumerator": 0.6,
         "minRatio": 0.2
       }
+    },
+    {
+      "id": "tune_party",
+      "name": "パーティ",
+      "category": "party",
+      "flavor": "プレイヤーと最大5人の仲間。前衛と後衛は表示する。戦闘そのものはまだ1体。",
+      "params": {
+        "maxCompanions": 5,
+        "candidateCount": 3,
+        "strayChance": 0.08,
+        "rescueRewardId": "coin",
+        "rescueRewardN": 12
+      }
     }
   ]
 }

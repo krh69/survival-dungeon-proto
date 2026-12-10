@@ -76,6 +76,38 @@ export interface Actor {
   detectionMul: number
   mp: number
   maxMp: number
+  profile: PersonProfile
+}
+
+export interface PersonProfile {
+  sex: 'female' | 'male' | ''
+  age: number | null
+  bust: number | null
+  waist: number | null
+  hip: number | null
+  cup: string
+  hairColor: string
+  hairstyle: string
+  eyeShape: string
+  vibe: string
+  archetypeId: string
+  archetypeName: string
+  row: 'front' | 'back'
+  blurb: string
+  face: string
+  standee: string
+}
+
+export interface GeneratedPerson {
+  id: string
+  name: string
+  stats: Record<string, number>
+  traits: string[]
+  skills: string[]
+  magic: string[]
+  mp: number
+  equipment: { weapon: string; body: string }
+  profile: PersonProfile
 }
 
 export interface Entity {
@@ -148,6 +180,7 @@ export interface DungeonState {
   phase: 'explore' | 'combat'
   rescue: { x: number; y: number; id: string; name: string; mark: string; done: boolean } | null
   naruko: { x: number; y: number; mul: number; until: number } | null
+  stray: GeneratedPerson | null
 }
 
 export interface CombatState {
@@ -227,6 +260,8 @@ export interface GameState {
   worldZone: string
   baseReturn: Vec3 | null
   farm: { cropId: string; startMin: number; stage: string } | null
+  candidates: GeneratedPerson[]
+  facility: string
 }
 
 export interface Action {

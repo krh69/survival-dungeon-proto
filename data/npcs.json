@@ -20,6 +20,7 @@
         "unarmedHitBonus": 1,
         "bodyTemp": 36.6,
         "sex": "female",
+        "row": "front",
         "joinExpedition": true,
         "aiParams": {
           "eatBelowHunger": 45,

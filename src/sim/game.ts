@@ -46,8 +46,9 @@ import {
   temperatureRec,
   tuningRec,
 } from './needs'
+import { generatePerson, profileForChara } from './people'
 import { Rng } from './rng'
-import type { Action, Actor, Busy, Cell, CombatState, DirName, Entity, GameState, Vec3 } from './types'
+import type { Action, Actor, Busy, Cell, CombatState, DirName, Entity, GameState, GeneratedPerson, Vec3 } from './types'
 
 function dist(a: Vec3, b: Vec3): number {
   return Math.hypot(a.x - b.x, a.z - b.z)
@@ -313,6 +314,14 @@ export class Game {
     else if (head === 'travel') this.travelZone(parts[1] ?? '')
     else if (head === 'trade') this.trade(parts[1] ?? '', parts[2] ?? '')
     else if (head === 'notice') this.noticePlaceholder(parts[1] ?? '')
+    else if (head === 'facility_close') this.state.facility = ''
+    else if (head === 'guild_roll') this.rollCandidates()
+    else if (head === 'guild_sell') this.guildSell(parts[1] ?? '')
+    else if (head === 'guild_quests') this.log('action', '冒険者ギルド: 手続き型の依頼は未実装')
+    else if (head === 'faction_look') this.log('action', '敵対勢力: 未実装')
+    else if (head === 'hire') this.hireCandidate(parts[1] ?? '')
+    else if (head === 'stray_join') this.resolveStray('join')
+    else if (head === 'stray_reward') this.resolveStray('reward')
     else this.log('system', `未知の操作 ${id}`)
   }
 
@@ -923,6 +932,8 @@ export class Game {
         magic: Object.entries(actor.magic).map(([id, row]) => ({ id, name: this.content.magics.get(id)?.name ?? id, level: row.level, xp: Math.round(row.xp * 10) / 10 })),
         aiGoal: actor.aiGoal,
         busy: actor.busy?.label ?? null,
+        row: actor.profile.row,
+        profile: { ...actor.profile },
         inParty: actor.inParty,
         traumatized: actor.traumatized,
         abducted: actor.abducted,
@@ -983,6 +994,7 @@ export class Game {
             dir: DIR_JA[d.dir],
             phase: d.phase,
             rescue: d.rescue ? { ...d.rescue } : null,
+            stray: d.stray ? { id: d.stray.id, name: d.stray.name, profile: { ...d.stray.profile } } : null,
             map: dungeonMap(d),
           }
         : null,
@@ -999,6 +1011,8 @@ export class Game {
       settlementLevel: this.state.settlementLevel,
       zone: this.state.zone,
       worldZone: this.state.worldZone,
+      facility: this.state.facility,
+      candidates: this.state.candidates.map((c) => ({ id: c.id, name: c.name, stats: { ...c.stats }, traits: [...c.traits], skills: [...c.skills], profile: { ...c.profile } })),
       farm: this.state.farm ? { ...this.state.farm, name: this.content.crops.get(this.state.farm.cropId)?.name ?? '' } : null,
       dataFiles: this.content.files.map((f) => ({ ...f })),
       catalog: catalog(this.content),
@@ -1087,6 +1101,8 @@ export class Game {
       worldZone: '',
       baseReturn: null,
       farm: null,
+      candidates: [],
+      facility: '',
     }
   }
 
@@ -1135,6 +1151,7 @@ export class Game {
       detectionMul: 1,
       mp: typeof chara.params.mp === 'number' ? chara.params.mp : 0,
       maxMp: typeof chara.params.mp === 'number' ? chara.params.mp : 0,
+      profile: profileForChara(this.content, chara, chara.id),
     }
     applyHpBonus(actor, derivedStats(this, actor).hpBonus)
     return actor
@@ -1779,6 +1796,13 @@ export class Game {
       actions.push({ id: 'dungeon_right', label: '右を向く', enabled: true })
       actions.push({ id: 'dungeon_back', label: '後退', enabled: true })
       actions.push({ id: 'dungeon_camp', label: '休憩（奇襲あり）', enabled: true })
+      if (d.stray) {
+        const reward = this.itemName(String(tuningRec(this.content, 'party').params.rescueRewardId ?? 'coin'))
+        const n = pNum(tuningRec(this.content, 'party'), 'rescueRewardN')
+        actions.push({ id: 'stray_reward', label: `報酬を受け取る（${reward}x${n}）`, enabled: true })
+        const full = this.companions.length >= this.partyLimit()
+        actions.push({ id: 'stray_join', label: full ? '仲間にする（満員）' : `${d.stray.name}を仲間にする`, enabled: !full })
+      }
       if (this.state.campMenu) {
         for (const camp of this.content.camps.values()) actions.push({ id: `camp_build:${camp.id}`, label: `キャンプ:${camp.name}`, enabled: true })
       }
@@ -1838,7 +1862,16 @@ export class Game {
     const chance = pNum(floor, 'encounterChance') * det
     const roll = this.rng.nextRoll()
     this.log('combat', `検知ロール ${roll.toFixed(2)} / 閾値 ${chance.toFixed(2)} 倍率x${det.toFixed(2)}`)
-    if (roll < chance) this.startCombat()
+    if (roll < chance) {
+      this.startCombat()
+      return
+    }
+    if (d.stray) return
+    const strayChance = pNum(tuningRec(this.content, 'party'), 'strayChance')
+    const strayRng = new Rng(mixSeed(this.state.seed, d.floor * 1000 + d.y * 40 + d.x, 11))
+    const strayRoll = strayRng.next()
+    this.log('action', `遭難者ロール ${strayRoll.toFixed(2)} / 閾値 ${strayChance.toFixed(2)}`)
+    if (strayRoll < strayChance) this.offerStray(strayRng)
   }
 
   private partyDetection(): number {
@@ -2148,6 +2181,7 @@ export class Game {
       phase: 'explore',
       rescue,
       naruko: null,
+      stray: null,
     }
     this.log('combat', `${rolled.floor}階 ティア${rolled.tier}（階${rolled.floor} 揺れ${rolled.jitter >= 0 ? '+' : ''}${rolled.jitter}） 地形:${rolled.landscapeName}`)
     const lines = rolled.eligible.map((m) => `${m.name} HP${m.hp} 攻${m.attack} 防${m.defense} 命中${m.hitBonus}`)
@@ -2589,15 +2623,22 @@ export class Game {
     return typeof v === 'number' ? v : fallback
   }
 
-  private placeholderRows(): { id: string; name: string; note: string }[] {
+  private placeholderRows(): { id: string; name: string; note: string; line: string; background: string; receptionist: string }[] {
     const raw = this.settlement()?.params.placeholders
     if (!Array.isArray(raw)) return []
-    const out: { id: string; name: string; note: string }[] = []
+    const out: { id: string; name: string; note: string; line: string; background: string; receptionist: string }[] = []
     for (const row of raw) {
       if (!row || typeof row !== 'object') continue
-      const rec = row as { id?: unknown; name?: unknown; note?: unknown }
+      const rec = row as { id?: unknown; name?: unknown; note?: unknown; line?: unknown; background?: unknown; receptionist?: unknown }
       if (typeof rec.id !== 'string' || typeof rec.name !== 'string') continue
-      out.push({ id: rec.id, name: rec.name, note: typeof rec.note === 'string' ? rec.note : '未実装' })
+      out.push({
+        id: rec.id,
+        name: rec.name,
+        note: typeof rec.note === 'string' ? rec.note : '未実装',
+        line: typeof rec.line === 'string' ? rec.line : '',
+        background: typeof rec.background === 'string' ? rec.background : '',
+        receptionist: typeof rec.receptionist === 'string' ? rec.receptionist : '',
+      })
     }
     return out
   }
@@ -2623,7 +2664,164 @@ export class Game {
     if (this.state.zone !== 'community') return
     const row = this.placeholderRows().find((r) => r.id === id)
     if (!row) return
+    this.state.facility = id
     this.log('action', `${row.name}: ${row.note}`)
+    if (id === 'guild' && this.state.candidates.length === 0) this.rollCandidates()
+  }
+
+  partyLimit(): number {
+    const n = pNum(tuningRec(this.content, 'party'), 'maxCompanions')
+    return n > 0 ? n : 5
+  }
+
+  where(actor: Actor): string {
+    if (actor.abducted) return '連れ去られている'
+    if (this.state.mode === 'dungeon' && (actor.id === this.player.id || actor.inParty)) {
+      const d = this.state.dungeon
+      return d ? `ダンジョン ${d.floor}階 (${d.x},${d.y})` : 'ダンジョン'
+    }
+    if (actor.id === this.player.id && this.state.zone === 'world') return '世界地図'
+    if (actor.id === this.player.id && this.state.zone === 'community') return this.settlement()?.name ?? '崩壊後の共同体'
+    if (actor.id === this.player.id) return `拠点 (${actor.pos.x.toFixed(0)},${actor.pos.z.toFixed(0)})`
+    return `拠点 (${actor.home.x.toFixed(0)},${actor.home.z.toFixed(0)})`
+  }
+
+  facilityView(): {
+    id: string
+    name: string
+    note: string
+    line: string
+    background: string
+    receptionist: string
+    choices: { id: string; label: string }[]
+  } | null {
+    if (!this.state.facility || this.state.zone !== 'community') return null
+    const row = this.placeholderRows().find((r) => r.id === this.state.facility)
+    if (!row) return null
+    return { ...row, choices: this.facilityChoices(row.id) }
+  }
+
+  private facilityChoices(id: string): { id: string; label: string }[] {
+    const choices: { id: string; label: string }[] = []
+    if (id === 'guild') {
+      choices.push({ id: 'guild_roll', label: '仲間を募る' })
+      for (const person of this.state.candidates) {
+        const row = person.profile.row === 'back' ? '後衛' : '前衛'
+        choices.push({ id: `hire:${person.id}`, label: `雇う: ${person.name}（${row}・${person.profile.archetypeName}）` })
+      }
+      choices.push({ id: 'guild_quests', label: '依頼（未実装）' })
+      for (const stack of this.player.inventory) {
+        const rec = this.content.consumables.get(stack.id)
+        if (rec?.params.monsterDerived === true && typeof rec.params.guildPrice === 'number' && stack.n > 0) {
+          choices.push({ id: `guild_sell:${stack.id}`, label: `${rec.name}を売る（${rec.params.guildPrice}）` })
+        }
+      }
+    } else if (id === 'shop') {
+      const zone = this.content.zones.get(this.state.worldZone)
+      const buys = (zone?.params.buys ?? []) as { id?: string }[]
+      const sells = (zone?.params.sells ?? []) as { id?: string }[]
+      for (const offer of buys) if (offer.id) choices.push({ id: `trade:sell:${offer.id}`, label: `${this.itemName(offer.id)}を売る` })
+      for (const offer of sells) if (offer.id) choices.push({ id: `trade:buy:${offer.id}`, label: `${this.itemName(offer.id)}を買う` })
+    } else if (id === 'factions') {
+      choices.push({ id: 'faction_look', label: '話を聞く（未実装）' })
+    }
+    choices.push({ id: 'facility_close', label: '戻る' })
+    return choices
+  }
+
+  rollCandidates() {
+    if (this.state.zone !== 'community') return this.fail('ギルドにいない')
+    const n = Math.max(1, pNum(tuningRec(this.content, 'party'), 'candidateCount') || 3)
+    this.state.candidates = []
+    for (let i = 0; i < n; i++) {
+      const person = generatePerson(this.content, this.rng, `recruit_${this.state.uidSerial++}`)
+      this.state.candidates.push(person)
+      this.log('action', `候補 ${person.name}（${person.profile.row === 'back' ? '後衛' : '前衛'}・${person.profile.archetypeName}） ${person.profile.blurb}`)
+    }
+  }
+
+  private hireCandidate(id: string) {
+    if (this.state.zone !== 'community' || this.state.facility !== 'guild') return this.fail('ギルドにいない')
+    const person = this.state.candidates.find((c) => c.id === id)
+    if (!person) return this.fail('その人はもういない')
+    if (this.companions.length >= this.partyLimit()) return this.fail(`仲間は${this.partyLimit()}人まで`)
+    this.state.candidates = this.state.candidates.filter((c) => c.id !== id)
+    this.adopt(person, false)
+  }
+
+  private guildSell(itemId: string) {
+    if (this.state.zone !== 'community') return this.fail('ギルドにいない')
+    const rec = this.content.consumables.get(itemId)
+    const price = rec?.params.guildPrice
+    if (!rec || rec.params.monsterDerived !== true || typeof price !== 'number') return this.fail('ギルドは買い取らない')
+    if (!removeItems(this.player.inventory, itemId, 1)) return this.fail(`${rec.name}がない`)
+    addItems(this.player.inventory, 'coin', price, stackMaxOf(this.content, 'coin'))
+    this.state.tradeExp += price
+    const level = Math.floor(this.state.tradeExp / 100)
+    if (level > this.state.settlementLevel) {
+      this.state.settlementLevel = level
+      this.log('action', `開拓経験 ${this.state.tradeExp} で拠点レベル${level}`)
+    }
+    this.log('action', `ギルドが${rec.name}を${price}で買い取った 累計${this.state.tradeExp}`)
+  }
+
+  debugOfferStray() {
+    if (this.state.mode !== 'dungeon' || !this.state.dungeon) return
+    this.offerStray(this.rng, `stray_${this.state.uidSerial++}`)
+  }
+
+  private offerStray(rng: Rng = this.rng, id?: string) {
+    const d = this.state.dungeon
+    if (!d) return
+    const person = generatePerson(this.content, rng, id ?? `stray_${d.floor}_${d.x}_${d.y}`)
+    d.stray = person
+    this.log('action', `遭難者 ${person.profile.blurb} 報酬にするか、仲間にするか。`)
+  }
+
+  private resolveStray(choice: 'join' | 'reward') {
+    const d = this.state.dungeon
+    const person = d?.stray
+    if (!d || !person) return this.fail('遭難者はいない')
+    if (choice === 'join') {
+      if (this.companions.length >= this.partyLimit()) return this.fail(`仲間は${this.partyLimit()}人まで`)
+      d.stray = null
+      this.adopt(person, true)
+      return
+    }
+    const tune = tuningRec(this.content, 'party')
+    const itemId = typeof tune.params.rescueRewardId === 'string' ? tune.params.rescueRewardId : 'coin'
+    const n = pNum(tune, 'rescueRewardN')
+    addItems(this.player.inventory, itemId, n, stackMaxOf(this.content, itemId))
+    d.stray = null
+    this.log('action', `${person.name}は${this.itemName(itemId)}x${n}を置いて去った`)
+  }
+
+  private adopt(person: GeneratedPerson, inDungeon: boolean) {
+    const template = this.content.charas.get('companion')
+    if (!template) return this.fail('仲間の型がない')
+    const home = { x: this.player.home.x + 0.8, y: 0, z: this.player.home.z }
+    const actor = this.makeActor(template, home, 0)
+    actor.id = person.id
+    actor.name = person.name
+    actor.stats = { ...person.stats }
+    actor.traits = [...person.traits]
+    actor.skills = readProgress(person.skills)
+    actor.magic = readProgress(person.magic)
+    actor.mp = person.mp
+    actor.maxMp = person.mp
+    actor.equipment = readEquipment(person.equipment)
+    actor.inventory = []
+    actor.profile = { ...person.profile, face: person.profile.face, standee: person.profile.standee }
+    const baseHp = pNum(template, 'hp')
+    actor.hp = baseHp
+    actor.maxHp = baseHp
+    applyHpBonus(actor, derivedStats(this, actor).hpBonus)
+    actor.inParty = inDungeon && this.state.mode === 'dungeon'
+    actor.home = home
+    actor.pos = { ...home }
+    this.state.actors.push(actor)
+    const row = actor.profile.row === 'back' ? '後衛' : '前衛'
+    this.log('action', `${actor.name}が仲間に加わった（${row}） ${actor.profile.blurb}`)
   }
 
   private enterWorldMap() {
@@ -2652,7 +2850,12 @@ export class Game {
     this.state.zone = 'base'
     this.state.worldZone = ''
     this.state.baseReturn = null
+    this.state.facility = ''
     this.player.pos = { x: back.x, y: 0, z: back.z }
+    for (const mate of this.companions) {
+      if (mate.abducted) continue
+      mate.pos = { x: mate.home.x, y: 0, z: mate.home.z }
+    }
     this.log('action', '拠点へ戻った')
   }
 
@@ -2670,6 +2873,7 @@ export class Game {
     const gap = this.zoneParam('arriveGap', 4)
     this.state.zone = 'world'
     this.state.worldZone = ''
+    this.state.facility = ''
     this.player.pos = { x: this.zoneParam('mapX', 8), y: 0, z: this.zoneParam('mapZ', 0) + gap }
     this.log('action', `${zone?.name ?? '共同体'}を出て世界地図へ戻った`)
   }
