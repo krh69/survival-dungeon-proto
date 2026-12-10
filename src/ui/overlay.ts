@@ -278,6 +278,7 @@ export class Overlay {
       return `<div class="party-member"><div class="party-portrait">${face}<span class="party-order">${i + 1}</span></div><div class="party-info"><div class="party-name">${esc(a.name)}</div><div class="party-meter"><span>HP</span><i><b class="hp-fill" style="width:${hp}%"></b></i><em>${Math.ceil(a.hp)}/${a.maxHp}</em></div><div class="party-meter"><span>MP</span><i><b class="mp-fill" style="width:${mp}%"></b></i><em>${Math.ceil(a.mp)}/${a.maxMp}</em></div><div class="party-states">${states || '<span class="party-clear">正常</span>'}</div></div></div>`
     }).join('')
     root.hidden = members.length === 0
+    markMissing(root)
   }
   private updateInventory() {
     const game = this.game
