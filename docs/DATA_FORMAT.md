@@ -109,7 +109,7 @@ Avatar, companion, and animal share `hp`, `speed`, `shape`, `color`, `ai`, `host
 
 `ai` is fixed per category: `player`, `companion`, `wander_flee`, `dungeon_enemy`.
 
-`aiParams` (companion only): `eatBelowHunger`, `drinkBelowThirst`, `sleepAboveFatigue`, `sleepEmergency`, `toiletBladder`, `toiletBowels`, `warmBelowTemp`, `followDistance`.
+`aiParams` (companion only): `eatBelowHunger`, `drinkBelowThirst`, `sleepAboveFatigue`, `sleepEmergency`, `toiletBladder`, `toiletBowels`, `warmBelowTemp`, `followDistance`, `washBelowCleanliness`, `washFullBelowCleanliness`. At or below `washBelowCleanliness` the companion walks to water. At or below `washFullBelowCleanliness` they use the full wash; otherwise the quick wash.
 
 `shape` is a presentation hint. The renderer knows: `capsule`, `deer`, `tree`, `bush`, `sphere`, `rock`, `water`, `cave`, `campfire`, `bed`, `toilet`, `wall`, `floor`, `farm`, `stash` (anything else is a box).
 

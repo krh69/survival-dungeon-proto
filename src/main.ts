@@ -16,7 +16,7 @@ async function main() {
   }
   if (!content.ok) {
     debug.innerHTML = `<h2>データエラー</h2>` + content.errors.map((e) => `<div class="err">${e.file} ${e.recordId ?? ''} ${e.path}: ${e.message}</div>`).join('')
-    viewHost.innerHTML = `<div id="boot"><h1>起動できません</h1><p>データファイルの検証に失敗しました。下のエラーを直して再読み込みしてください。</p></div>`
+    viewHost.innerHTML = `<div id="boot"><h1>起動できません</h1><p>データファイルの検証に失敗しました。右のエラーを直して再読み込みしてください。</p></div>`
     window.__GAME__ = {
       getState: () => ({ ok: false, errors: content.errors }),
       getLog: () => [],

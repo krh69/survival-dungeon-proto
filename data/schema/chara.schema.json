@@ -90,7 +90,7 @@
                   "aiParams": {
                     "type": "object",
                     "additionalProperties": false,
-                    "required": ["eatBelowHunger", "drinkBelowThirst", "sleepAboveFatigue", "sleepEmergency", "toiletBladder", "toiletBowels", "warmBelowTemp", "followDistance"],
+                    "required": ["eatBelowHunger", "drinkBelowThirst", "sleepAboveFatigue", "sleepEmergency", "toiletBladder", "toiletBowels", "warmBelowTemp", "followDistance", "washBelowCleanliness", "washFullBelowCleanliness"],
                     "properties": {
                       "eatBelowHunger": { "type": "number" },
                       "drinkBelowThirst": { "type": "number" },
@@ -99,7 +99,9 @@
                       "toiletBladder": { "type": "number" },
                       "toiletBowels": { "type": "number" },
                       "warmBelowTemp": { "type": "number" },
-                      "followDistance": { "type": "number", "minimum": 0 }
+                      "followDistance": { "type": "number", "minimum": 0 },
+                      "washBelowCleanliness": { "type": "number" },
+                      "washFullBelowCleanliness": { "type": "number" }
                     }
                   },
                   "inventory": { "type": "array", "items": { "$ref": "#/$defs/stack" } },

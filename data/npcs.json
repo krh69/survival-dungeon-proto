@@ -28,7 +28,9 @@
           "toiletBladder": 70,
           "toiletBowels": 65,
           "warmBelowTemp": 35.2,
-          "followDistance": 3.2
+          "followDistance": 3.2,
+          "washBelowCleanliness": 40,
+          "washFullBelowCleanliness": 20
         },
         "inventory": [{ "id": "berry", "n": 1 }],
         "water": { "tool": "waterskin", "contentsMl": {} }

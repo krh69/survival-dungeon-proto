@@ -7,13 +7,19 @@
     <style>
       html, body { margin: 0; height: 100%; background: #10140f; color: #e8e6df;
         font-family: "WenQuanYi Micro Hei", "Droid Sans Fallback", "Noto Sans CJK JP", sans-serif; }
-      #layout { display: flex; flex-direction: column; height: 100%; }
-      #view { position: relative; flex: 1; min-height: 0; min-width: 0; overflow: hidden; }
+      #layout { display: flex; height: 100%; }
+      #view { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
       #view canvas { display: block; }
-      #debug { width: 100%; height: 32vh; min-height: 160px; overflow: auto; background: #171c18; border-top: 1px solid #2c382c;
+      #debug { width: 380px; height: 100%; overflow: auto; background: #171c18; border-left: 1px solid #2c382c;
         font-size: 12px; line-height: 1.35; padding: 8px 10px 24px; box-sizing: border-box; }
-      #debug h2 { margin: 10px 0 4px; font-size: 13px; color: #d5c07a; }
+      #debug h2 { margin: 12px 0 4px; font-size: 13px; color: #d5c07a; }
       #debug h2:first-child { margin-top: 0; }
+      #debug details { margin-top: 10px; border-top: 1px solid #2c382c; padding-top: 6px; }
+      #debug summary { cursor: pointer; color: #d5c07a; font-weight: 700; }
+      #clockbox { position: absolute; top: 58px; right: 8px; z-index: 6; width: 280px; pointer-events: auto;
+        background: rgba(12,16,12,.88); border: 1px solid #3d5140; border-radius: 8px; padding: 8px;
+        display: flex; flex-direction: column; gap: 6px; }
+      #dyn-status { font-size: 12px; line-height: 1.4; }
       #hud { position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; flex-direction: column; gap: 6px;
         pointer-events: none; z-index: 3; }
       #topbar { position: absolute; left: 8px; top: 8px; z-index: 3; background: rgba(0,0,0,.45);
@@ -58,6 +64,18 @@
       <div id="view">
         <div id="topbar"></div>
         <div id="runstate" class="running">2倍速</div>
+        <div id="clockbox">
+          <div id="dyn-status"></div>
+          <div class="row">
+            <button data-cmd="pause">停止</button>
+            <button data-cmd="x2">2x</button>
+            <button data-cmd="x3">3x</button>
+            <button data-cmd="x4">4x</button>
+            <button data-cmd="h6">朝</button>
+            <button data-cmd="h12">昼</button>
+            <button data-cmd="h22">夜</button>
+          </div>
+        </div>
         <div id="banner"></div>
         <div id="inv"></div>
         <div id="item-pop" hidden></div>

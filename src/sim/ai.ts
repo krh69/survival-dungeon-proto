@@ -162,6 +162,14 @@ export function decide(game: Game, actor: Actor) {
       return
     }
   }
+  if ((actor.needs.cleanliness ?? 100) <= num('washBelowCleanliness')) {
+    const pond = nearest(game.objectsByCategory('water'), actor.pos)
+    if (pond) {
+      const full = (actor.needs.cleanliness ?? 100) <= num('washFullBelowCleanliness')
+      go(game, actor, pond, full ? 'care:wash:full' : 'care:wash:quick', full ? '水浴びする' : '簡易すすぎする')
+      return
+    }
+  }
   if (actor.traumatized) {
     if (dist(actor.pos, actor.home) > 1.5) {
       setGoal(game, actor, '拠点に戻る')

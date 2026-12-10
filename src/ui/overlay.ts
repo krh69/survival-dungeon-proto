@@ -11,7 +11,11 @@ export class Overlay {
   private partnerKind: 'companion' | 'stash' | null = null
   private picked: { from: string; id: string } | null = null
 
-  constructor(private game: Game) {}
+  constructor(private game: Game) {
+    document.querySelectorAll('#clockbox button[data-cmd]').forEach((btn) => {
+      btn.addEventListener('click', () => this.command((btn as HTMLButtonElement).dataset.cmd ?? ''))
+    })
+  }
 
   update() {
     const game = this.game
@@ -77,20 +81,18 @@ export class Overlay {
       return `<label class="slider">${esc(n.name)}<input data-need="${id}:${n.id}" type="range" min="${min}" max="${max}" step="1" value="0"><span data-nv="${id}:${n.id}">0</span></label>`
     }).join('')
     const files = this.game.content.files.map((f) => `${f.name} ${f.format} v${f.version}×${f.count}`).join('<br>')
-    root.innerHTML = `<h2>モニター</h2><span class="ok">データ検証 OK</span><br>${files}`
-      + `<h2>時間 / モード</h2><div id="dyn-status"></div>`
-      + `<div class="row"><button data-cmd="pause">停止</button><button data-cmd="x2">2x</button><button data-cmd="x3">3x</button><button data-cmd="x4">4x</button><button data-cmd="h6">朝</button><button data-cmd="h12">昼</button><button data-cmd="h22">夜</button></div>`
-      + `<h2>フラグ</h2><div id="dyn-flags"></div>`
+    root.innerHTML = `<h2>フラグ</h2><div id="dyn-flags"></div>`
       + `<h2>プレイヤー</h2><div id="dyn-player"></div>${sliders('player')}`
       + `<label class="slider">体温<input data-temp="player" type="range" min="28" max="42" step="0.1" value="36"><span data-tv="player"></span></label>`
       + `<h2>仲間</h2><div id="dyn-companion"></div>${sliders('companion')}`
       + `<label class="slider">体温<input data-temp="companion" type="range" min="28" max="42" step="0.1" value="36"><span data-tv="companion"></span></label>`
-      + `<h2>エンティティ</h2><div class="ent" id="dyn-ent"></div>`
-      + `<h2>荷物 / ダンジョン</h2><div id="dyn-extra"></div>`
       + `<h2>操作</h2><div class="row">`
       + `<button data-cmd="json">状態JSON</button><button data-cmd="reset">リセット</button><button data-cmd="deer">鹿を復活</button>`
       + `<button data-cmd="ambush">強制奇襲</button><button data-cmd="defeat">強制敗北</button></div>`
       + `<h2>ログ</h2><div id="log"></div>`
+      + `<details><summary>データ検証</summary><span class="ok">データ検証 OK</span><br>${files}</details>`
+      + `<details><summary>エンティティ</summary><div class="ent" id="dyn-ent"></div></details>`
+      + `<details><summary>荷物 / ダンジョン</summary><div id="dyn-extra"></div></details>`
     root.querySelectorAll('input[data-need]').forEach((el) => {
       el.addEventListener('input', () => {
         const [id, need] = ((el as HTMLInputElement).dataset.need ?? '').split(':')

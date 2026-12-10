@@ -648,6 +648,29 @@ function main() {
   g.advance(8)
   check(!!g.companion.busy || g.companion.needs.fatigue < 90, `companion goes to bed ${g.companion.needs.fatigue}`)
   check(hasLog(g, 'へ向かう') || hasLog(g, '眠'), 'companion movement or sleep is logged')
+  const pond = g.findEntity('pond')!
+  g.companion.busy = null
+  g.setHour(12)
+  g.setNeed('companion', 'fatigue', 0)
+  g.setNeed('companion', 'hunger', 90)
+  g.setNeed('companion', 'thirst', 90)
+  g.setNeed('companion', 'bladder', 0)
+  g.setNeed('companion', 'bowels', 0)
+  g.setNeed('companion', 'cleanliness', 15)
+  g.setBodyTemp('companion', 36.8)
+  g.teleport('companion', pond.pos.x + 8, pond.pos.z)
+  g.advance(10)
+  check(g.companion.needs.cleanliness > 90, `companion full wash ${g.companion.needs.cleanliness}`)
+  check(hasLog(g, '水浴び'), 'full wash is logged')
+  g.companion.busy = null
+  g.companion.aiTargetUid = null
+  g.companion.aiAction = null
+  g.setNeed('companion', 'cleanliness', 35)
+  g.teleport('companion', pond.pos.x + 0.4, pond.pos.z)
+  g.advance(2)
+  check(g.companion.needs.cleanliness > 40 && g.companion.needs.cleanliness < 80, `companion quick wash ${g.companion.needs.cleanliness}`)
+  check(hasLog(g, '簡易すすぎ'), 'quick wash is logged')
+  g.setNeed('companion', 'cleanliness', 80)
 
   near(g, 'cave_mouth')
   g.setNeed('player', 'hunger', 80)
