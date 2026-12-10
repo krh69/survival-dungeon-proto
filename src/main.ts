@@ -57,6 +57,10 @@ function bindInput(game: Game, view: View, overlay: Overlay) {
       overlay.toggleInventory()
       return
     }
+    if (e.code === 'KeyC') {
+      overlay.toggleStatus()
+      return
+    }
     if (e.code === 'KeyP') {
       overlay.toggleStatus()
       return
@@ -70,7 +74,7 @@ function bindInput(game: Game, view: View, overlay: Overlay) {
       if (e.code === 'KeyS') game.perform('dungeon_back')
       if (e.code === 'KeyA') game.perform('dungeon_left')
       if (e.code === 'KeyD') game.perform('dungeon_right')
-      if (e.code === 'KeyC') game.perform('dungeon_camp')
+      if (e.code === 'KeyT') game.perform('dungeon_camp')
       if (e.code === 'KeyF') game.perform('combat_fight')
       if (e.code === 'KeyX') game.perform('combat_defend')
       if (e.code === 'KeyV') game.perform('combat_flee')
