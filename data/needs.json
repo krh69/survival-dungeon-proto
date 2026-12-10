@@ -13,7 +13,8 @@
         "max": 100,
         "higherIsBetter": true,
         "perGameHour": -3,
-        "collapseAt": 0
+        "collapseAt": 0,
+        "wakeAt": 15
       }
     },
     {
@@ -27,7 +28,8 @@
         "max": 100,
         "higherIsBetter": true,
         "perGameHour": -4,
-        "collapseAt": 0
+        "collapseAt": 0,
+        "wakeAt": 15
       }
     },
     {

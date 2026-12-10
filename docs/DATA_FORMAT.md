@@ -217,7 +217,7 @@ Samples: `cook_meat` / 肉を焼く, `boil_water` / 水を沸かす.
 
 | category | Required params | Meaning |
 | --- | --- | --- |
-| `need` | `initial`, `min`, `max`, `higherIsBetter`, `perGameHour` | Drift per game hour. Optional `collapseAt`: at or past it, that actor collapses. Optional `overflow`: `{ set, log, cleanlinessAdd?, applyDebuff? }` when the value hits `max`. |
+| `need` | `initial`, `min`, `max`, `higherIsBetter`, `perGameHour` | Drift per game hour. Optional `collapseAt`: at or past it, that actor collapses. Optional `wakeAt`: while sleeping, reaching it wakes the actor. Optional `overflow`: `{ set, log, cleanlinessAdd?, applyDebuff? }` when the value hits `max`. |
 | `temperature` | `initial`, `comfortBody`, `comfortAmbient`, `coldSlope`, `lerpPerHour`, `ambientDay`, `ambientNight`, `dayStartHour`, `nightStartHour`, `criticalLow`, `criticalHigh` | One record. Drives the clock's ambient temperature and body temperature. See Assumptions for the formula. |
 
 Need ids in this prototype: `hunger` (満腹, higher is better), `thirst` (水分), `fatigue` (疲労, higher is worse), `cleanliness` (清潔), `bladder` (尿意), `bowels` (便意), plus `body_temperature`.
@@ -269,7 +269,7 @@ One record per category. The core selects by category.
 | category | params |
 | --- | --- |
 | `time` | `gameMinutesPerRealSecondAt1x`, `defaultTimeScale`, `startHour`, `startDay` |
-| `field` | `interactRange`, `waterRange`, `worldClamp`, `arriveDistance`, `logNeedBucket` |
+| `field` | `interactRange`, `waterRange`, `worldClamp`, `arriveDistance`, `logNeedBucket`, `inventoryDetectCells` |
 | `combat` | `hitDie`, `hitThreshold`, `defendBonus`, `minDamage` |
 | `penalty` | `abductedMoveMul`, `reviveHpRatio`, `reviveNeedFloor`, `reviveFatigueMax`, `reviveUrgeMax`, `reviveBodyTemp` |
 

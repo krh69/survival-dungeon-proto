@@ -136,6 +136,7 @@ export class Game {
     for (const actor of this.state.actors) {
       driftActor(this, actor, dmins)
       this.checkCollapse(actor, 'drift')
+      this.wakeIfDanger(actor)
     }
     this.tickEntities(dmins)
     this.tickNpcMove(dmins)
@@ -335,12 +336,31 @@ export class Game {
     this.log('action', `向きを${names[this.state.buildEdge]}にした`)
   }
 
+  inventoryDetectRange(): number {
+    return pNum(tuningRec(this.content, 'field'), 'inventoryDetectCells') * this.content.worldMeta.grid
+  }
+
   inventoryContext(): { companion: boolean; stash: boolean } {
-    const range = this.interactRange()
+    const partners = this.inventoryPartners()
     return {
-      companion: this.companions.some((c) => dist(this.player.pos, c.pos) <= range),
-      stash: this.objectsByCategory('stash').some((e) => dist(this.player.pos, e.pos) <= range),
+      companion: partners.some((p) => p.kind === 'companion'),
+      stash: partners.some((p) => p.kind === 'stash'),
     }
+  }
+
+  inventoryPartners(): { kind: 'companion' | 'stash'; name: string; distance: number }[] {
+    const range = this.inventoryDetectRange()
+    const out: { kind: 'companion' | 'stash'; name: string; distance: number }[] = []
+    for (const c of this.companions) {
+      const distance = dist(this.player.pos, c.pos)
+      if (distance <= range) out.push({ kind: 'companion', name: c.name, distance })
+    }
+    for (const e of this.objectsByCategory('stash')) {
+      const distance = dist(this.player.pos, e.pos)
+      if (distance <= range) out.push({ kind: 'stash', name: e.name, distance })
+    }
+    out.sort((a, b) => a.distance - b.distance || a.kind.localeCompare(b.kind))
+    return out
   }
 
   transferItem(from: string, to: string, itemId: string): boolean {
@@ -1586,15 +1606,32 @@ export class Game {
     }
   }
 
-  private cancelBusy(actor: Actor) {
+  private wakeIfDanger(actor: Actor) {
+    const busy = actor.busy
+    if (!busy || busy.kind !== 'care' || busy.payload.category !== 'sleep') return
+    const hits: string[] = []
+    for (const id of ['hunger', 'thirst']) {
+      const rec = this.content.needs.get(id)
+      const wakeAt = rec?.params.wakeAt
+      if (!rec || typeof wakeAt !== 'number') continue
+      const value = actor.needs[id] ?? 0
+      const higher = rec.params.higherIsBetter !== false
+      if (higher ? value <= wakeAt : value >= wakeAt) hits.push(`${rec.name}${Math.floor(value)}`)
+    }
+    if (!hits.length) return
+    this.cancelBusy(actor, `${actor.name}は${hits.join('・')}が危険域に入り、目が覚めた`)
+  }
+
+  private cancelBusy(actor: Actor, reason?: string) {
     if (!actor.busy) return
+    const label = actor.busy.label
     const uid = actor.busy.payload.stationUid
     if (uid) {
       const ent = this.findEntity(uid)
       if (ent?.occupiedBy === actor.id) ent.occupiedBy = null
     }
-    this.log('action', `${actor.name}は${actor.busy.label}を中断した`)
     actor.busy = null
+    this.log('action', reason ?? `${actor.name}は${label}を中断した`)
   }
 
   private functionsOf(ent: Entity): string[] {

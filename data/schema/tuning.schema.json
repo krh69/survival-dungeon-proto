@@ -47,13 +47,14 @@
               "params": {
                 "type": "object",
                 "additionalProperties": true,
-                "required": ["interactRange", "waterRange", "worldClamp", "arriveDistance", "logNeedBucket"],
+                "required": ["interactRange", "waterRange", "worldClamp", "arriveDistance", "logNeedBucket", "inventoryDetectCells"],
                 "properties": {
                   "interactRange": { "type": "number", "exclusiveMinimum": 0 },
                   "waterRange": { "type": "number", "exclusiveMinimum": 0 },
                   "worldClamp": { "type": "number", "exclusiveMinimum": 0 },
                   "arriveDistance": { "type": "number", "minimum": 0 },
-                  "logNeedBucket": { "type": "number", "exclusiveMinimum": 0 }
+                  "logNeedBucket": { "type": "number", "exclusiveMinimum": 0 },
+                  "inventoryDetectCells": { "type": "number", "exclusiveMinimum": 0 }
                 }
               }
             }

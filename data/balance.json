@@ -24,7 +24,8 @@
         "waterRange": 4.5,
         "worldClamp": 18,
         "arriveDistance": 1.5,
-        "logNeedBucket": 10
+        "logNeedBucket": 10,
+        "inventoryDetectCells": 2.5
       }
     },
     {

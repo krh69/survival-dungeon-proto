@@ -2,13 +2,13 @@ import type { Game } from '../sim/game'
 import { needRecords } from '../sim/needs'
 import { shouldRedrawLog } from '../render/labels'
 
-const EDGE_JA: Record<string, string> = { n: '北', e: '東', s: '南', w: '西' }
-
 export class Overlay {
   private hudKey = ''
   private epoch = -1
   private logSeq = -1
   private invKey = ''
+  private invOpen = false
+  private partnerKind: 'companion' | 'stash' | null = null
   private picked: { from: string; id: string } | null = null
 
   constructor(private game: Game) {}
@@ -23,6 +23,13 @@ export class Overlay {
       top.innerHTML = `<b>${clock.label}</b>　気温 ${clock.ambient.toFixed(1)}℃　${game.state.mode === 'dungeon' ? 'ダンジョン' : 'フィールド'}<br>`
         + `HP ${game.player.hp.toFixed(0)}/${game.player.maxHp}　${weapon?.name ?? '素手'} / ${armor?.name ?? 'なし'}<br>`
         + `<span class="hint">${esc(flavorLine(game))}</span>`
+    }
+    const run = document.getElementById('runstate')
+    if (run) {
+      const speed = `${game.state.timeScale}x`
+      const paused = game.state.paused || game.state.timeScale <= 0
+      run.className = paused ? 'paused' : 'running'
+      run.textContent = paused ? `停止中　${speed}` : `実行中　${speed}`
     }
     const banner = document.getElementById('banner')
     if (banner) {
@@ -45,11 +52,11 @@ export class Overlay {
     this.hudKey = key
     const buttons = actions.map((a) => `<button data-act="${esc(a.id)}">${esc(a.label)}${a.primary ? ' [E]' : ''}</button>`).join('')
     const buildHint = this.game.state.buildMode
-      ? `建築中　B: 建築をやめる　Q: 回転（${EDGE_JA[this.game.state.buildEdge]}）　E: 設置`
-      : 'B: 建築'
+      ? 'B: 建築モードON/OFF　Q: 回転　E: 設置'
+      : 'B: 建築モードON/OFF'
     hud.innerHTML = `<div class="panel"><div class="hint">${this.game.state.mode === 'dungeon'
-      ? 'ダンジョン: W前進 A左 D右 S後退 C休憩　戦闘: F戦う X防御 V逃走'
-      : `フィールド: WASD移動　ドラッグで視点　E操作 F攻撃 R飲む G食べる　${buildHint}`}</div><div class="row">${buttons}</div></div>`
+      ? 'ダンジョン: W前進 A左 D右 S後退 C休憩　戦闘: F戦う X防御 V逃走　I: 所持'
+      : `フィールド: WASD移動　ドラッグで視点　E操作 F攻撃 R飲む G食べる I: 所持　${buildHint}`}</div><div class="row">${buttons}</div></div>`
     hud.querySelectorAll('button[data-act]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.game.perform((btn as HTMLButtonElement).dataset.act ?? '')
@@ -162,29 +169,69 @@ export class Overlay {
     this.fillLog()
   }
 
+  toggleInventory() {
+    this.invOpen = !this.invOpen
+    this.partnerKind = null
+    this.picked = null
+    this.invKey = ''
+  }
+
+  cycleInventoryPartner(): boolean {
+    if (!this.invOpen) return false
+    const partners = this.game.inventoryPartners()
+    if (partners.length < 2) return false
+    const current = this.partnerKind ?? partners[0].kind
+    const i = Math.max(0, partners.findIndex((p) => p.kind === current))
+    this.partnerKind = partners[(i + 1) % partners.length].kind
+    this.picked = null
+    this.invKey = ''
+    return true
+  }
+
   private updateInventory() {
     const game = this.game
-    const ctx = game.inventoryContext()
-    const sig = JSON.stringify({
-      p: game.player.inventory,
-      c: game.companion.inventory,
-      s: ctx.stash ? game.state.stash : [],
-      ctx,
-      pick: this.picked,
-    })
     const host = document.getElementById('inv')
     const pop = document.getElementById('item-pop')
     if (!host || !pop) return
+    if (!this.invOpen) {
+      host.classList.remove('open')
+      if (this.invKey !== 'closed') {
+        host.innerHTML = ''
+        pop.hidden = true
+        pop.innerHTML = ''
+        this.invKey = 'closed'
+      }
+      return
+    }
+    host.classList.add('open')
+    const partners = game.inventoryPartners()
+    if (this.partnerKind && !partners.some((p) => p.kind === this.partnerKind)) this.partnerKind = null
+    const selected = (this.partnerKind ? partners.find((p) => p.kind === this.partnerKind) : undefined) ?? partners[0] ?? null
+    if (this.picked && this.picked.from !== 'player' && this.picked.from !== selected?.kind) this.picked = null
+    const rightStacks = selected?.kind === 'companion'
+      ? game.companion.inventory
+      : selected?.kind === 'stash'
+        ? game.state.stash
+        : []
+    const sig = JSON.stringify({
+      p: game.player.inventory,
+      r: rightStacks,
+      partners: partners.map((p) => p.kind),
+      selected: selected?.kind ?? '',
+      auto: this.partnerKind == null,
+      pick: this.picked,
+    })
     if (sig === this.invKey) return
     this.invKey = sig
     const row = (from: string, id: string, n: number) =>
       `<button class="inv-item" data-from="${esc(from)}" data-item="${esc(id)}">${esc(game.itemName(id))} x${n}</button>`
     const list = (from: string, stacks: { id: string; n: number }[]) =>
       stacks.map((s) => row(from, s.id, s.n)).join('') || '<span class="hint">空</span>'
-    host.innerHTML = `<div class="panel"><div>所持</div><div class="row">${list('player', game.player.inventory)}</div>`
-      + `<div>仲間の所持</div><div class="row">${list('companion', game.companion.inventory)}</div>`
-      + (ctx.stash ? `<div>荷物</div><div class="row">${list('stash', game.state.stash)}</div>` : '<div class="hint">荷物は近くにない</div>')
-      + `</div>`
+    const tabHint = partners.length > 1 ? `<div class="hint">Tab: 相手を切替</div>` : ''
+    const right = selected
+      ? `<div class="inv-pane"><h3>${esc(selected.name)}</h3>${tabHint}<div class="row">${list(selected.kind, rightStacks)}</div></div>`
+      : ''
+    host.innerHTML = `<div class="inv-pane"><h3>${esc(game.player.name)}</h3><div class="row">${list('player', game.player.inventory)}</div></div>${right}`
     host.querySelectorAll('button[data-item]').forEach((btn) => {
       btn.addEventListener('click', (ev) => {
         ev.stopPropagation()
@@ -192,8 +239,8 @@ export class Overlay {
         this.picked = { from: el.dataset.from ?? '', id: el.dataset.item ?? '' }
         this.invKey = ''
         const r = el.getBoundingClientRect()
-        pop.style.left = `${r.left}px`
-        pop.style.top = `${Math.max(8, r.top - 78)}px`
+        pop.style.left = `${Math.min(window.innerWidth - 180, r.right + 6)}px`
+        pop.style.top = `${Math.max(8, r.top)}px`
       })
     })
     if (!this.picked) {
@@ -203,11 +250,13 @@ export class Overlay {
     }
     const item = game.content.consumables.get(this.picked.id)
     const food = item?.category === 'food' && this.picked.from === 'player'
+    const toOther = this.picked.from === 'player' && selected
+      ? selected.kind === 'companion' ? '仲間に渡す' : '荷物に預ける'
+      : ''
     pop.hidden = false
     pop.innerHTML = `<b>${esc(game.itemName(this.picked.id))}</b>`
       + (food ? `<button data-do="eat">食べる</button>` : '')
-      + (this.picked.from === 'player' && ctx.companion ? `<button data-do="to-companion">仲間に渡す</button>` : '')
-      + (this.picked.from === 'player' && ctx.stash ? `<button data-do="to-stash">荷物に預ける</button>` : '')
+      + (toOther ? `<button data-do="to-other">${toOther}</button>` : '')
       + (this.picked.from !== 'player' ? `<button data-do="to-player">自分の所持へ</button>` : '')
       + `<button data-do="close">閉じる</button>`
     pop.querySelectorAll('button[data-do]').forEach((btn) => {
@@ -217,8 +266,7 @@ export class Overlay {
         const pick = this.picked
         if (!pick) return
         if (op === 'eat') game.perform(`eat:${pick.id}`)
-        else if (op === 'to-companion') game.transferItem(pick.from, 'companion', pick.id)
-        else if (op === 'to-stash') game.transferItem(pick.from, 'stash', pick.id)
+        else if (op === 'to-other' && selected) game.transferItem(pick.from, selected.kind, pick.id)
         else if (op === 'to-player') game.transferItem(pick.from, 'player', pick.id)
         this.picked = null
         this.invKey = ''

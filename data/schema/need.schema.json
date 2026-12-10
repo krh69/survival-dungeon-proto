@@ -37,6 +37,7 @@
                   "higherIsBetter": { "type": "boolean" },
                   "perGameHour": { "type": "number" },
                   "collapseAt": { "type": "number" },
+                  "wakeAt": { "type": "number" },
                   "overflow": {
                     "type": "object",
                     "additionalProperties": false,

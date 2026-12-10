@@ -16,7 +16,7 @@ async function main() {
   }
   if (!content.ok) {
     debug.innerHTML = `<h2>データエラー</h2>` + content.errors.map((e) => `<div class="err">${e.file} ${e.recordId ?? ''} ${e.path}: ${e.message}</div>`).join('')
-    viewHost.innerHTML = `<div id="boot"><h1>起動できません</h1><p>データファイルの検証に失敗しました。右のエラーを直して再読み込みしてください。</p></div>`
+    viewHost.innerHTML = `<div id="boot"><h1>起動できません</h1><p>データファイルの検証に失敗しました。下のエラーを直して再読み込みしてください。</p></div>`
     window.__GAME__ = {
       getState: () => ({ ok: false, errors: content.errors }),
       getLog: () => [],
@@ -27,7 +27,7 @@ async function main() {
   const game = new Game(content, { seed: 1 })
   const view = new View(viewHost)
   const overlay = new Overlay(game)
-  bindInput(game, view)
+  bindInput(game, view, overlay)
   expose(game)
   let last = performance.now()
   const frame = (now: number) => {
@@ -48,11 +48,19 @@ let camYaw = 0
 let camPitch = 0.55
 const keys = new Set<string>()
 
-function bindInput(game: Game, view: View) {
+function bindInput(game: Game, view: View, overlay: Overlay) {
   window.addEventListener('keydown', (e) => {
     if (isTyping(e)) return
     keys.add(e.code)
     if (e.repeat) return
+    if (e.code === 'KeyI') {
+      overlay.toggleInventory()
+      return
+    }
+    if (e.code === 'Tab' && overlay.cycleInventoryPartner()) {
+      e.preventDefault()
+      return
+    }
     if (game.state.mode === 'dungeon') {
       if (e.code === 'KeyW') game.perform('dungeon_forward')
       if (e.code === 'KeyS') game.perform('dungeon_back')
