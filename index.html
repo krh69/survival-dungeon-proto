@@ -69,6 +69,20 @@
       #item-pop[hidden] { display: none; }
       .inv-item { text-align: left; }
       #status, #facility { display: none; }
+      #party-hud { position:absolute; right:8px; bottom:92px; z-index:3; width:260px; max-height:48%; overflow:auto; display:flex; flex-direction:column; gap:5px; pointer-events:none; }
+      #party-hud[hidden] { display:none; }
+      .party-member { display:flex; gap:7px; align-items:center; padding:6px; background:rgba(5,13,39,.88); border:1px solid #9b8954; box-shadow:inset 0 0 0 1px rgba(255,255,255,.06); color:#f4f0dc; }
+      .party-portrait { position:relative; flex:0 0 46px; height:54px; }
+      .party-face { width:46px; height:54px; object-fit:cover; display:block; background:#263b68; border:1px solid #b9a66b; }
+      .party-placeholder { display:grid; place-items:center; color:#e9d9a3; font:bold 20px serif; background:linear-gradient(145deg,#304b78,#101b3a 65%,#5a493d); }
+      .party-order { position:absolute; left:2px; top:2px; padding:0 3px; background:#0a1025; color:#e8d59b; font-size:10px; }
+      .party-info { min-width:0; flex:1; } .party-name { font:bold 12px serif; color:#f0d78c; margin-bottom:2px; }
+      .party-meter { display:grid; grid-template-columns:18px 1fr 58px; gap:4px; align-items:center; font:10px ui-monospace,monospace; }
+      .party-meter i { height:6px; background:#161b2a; border:1px solid #6d6b61; overflow:hidden; } .party-meter b { display:block; height:100%; }
+      .hp-fill { background:#a83e42; } .mp-fill { background:#3977c1; } .party-meter em { font-style:normal; text-align:right; color:#ddd8c6; }
+      .party-states { display:flex; flex-wrap:wrap; gap:3px; margin-top:3px; min-height:12px; }
+      .party-state { padding:1px 4px; color:#ffd0c8; background:#642e39; border:1px solid #a45a60; font-size:9px; } .party-clear { color:#9fbd9a; font-size:9px; }
+      #status .tabs button.on { outline:2px solid #f0d78c; background:#394a77; }
       #status.open {
         display: grid; grid-template-columns: 230px 1fr; position: absolute; left: 16px; right: 16px; top: 16px; bottom: 72px;
         z-index: 7; background: #0b1c4a; color: #f4f0dc; border: 4px solid #d8d2a4; box-shadow: inset 0 0 0 3px #16357a;
@@ -112,6 +126,7 @@
         <div id="banner"></div>
         <div id="brew" hidden></div>
         <div id="status"></div>
+        <div id="party-hud" aria-label="パーティー状態"></div>
         <div id="facility"></div>
         <div id="inv"></div>
         <div id="item-pop" hidden></div>
