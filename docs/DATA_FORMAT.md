@@ -320,7 +320,7 @@ At battle end the core turns each skill's use count into XP: `min(xpCapPerBattle
 
 Facility buildings may set `tier` (1) and toilets may set `cleanlinessLoss`. `balance.json` category `facility` scales heat, bed trauma, bed HP, and bath trauma by `1 + (tier - 1) * step`, and applies the toilet loss only below `cleanTier`.
 
-`camp.json` is the dungeon camp menu (B). `crops.json` is the single-plot farm. `worldmap.json` is the edge map and trade prices. Landscapes add `groundTexture`, `wallTexture`, `groundColor`, `wallColor`. `dungeon.json` `portraitAnchorY` is the vertical center of the monster sprite. `balance.json` category `floor` replaces dungeon `statGrowth` for enemy scaling. Category `encounter` is the front/back group formula; the fight itself is still one creature. A craft recipe may set `requiresSkill` and `requiresFacilityTier`.
+`camp.json` is the dungeon camp menu (B). 排泄場所 has `cleanlinessLoss`. 鳴子 `scope` is `tile`: the ambush multiplier applies only while resting on the cell where it was set. `crops.json` is the single-plot farm. `worldmap.json` is one settlement, 崩壊後の共同体, plus map coordinates and unimplemented placeholders (guild, shop, factions). Walking off the base enters that map; walking onto the settlement marker loads its zone. Landscapes add `groundTexture`, `wallTexture`, `groundColor`, `wallColor`. `dungeon.json` `portraitAnchorY` is the world height of the bottom of the monster sprite. The picture is centered horizontally in its size box. `balance.json` category `floor` replaces dungeon `statGrowth` for enemy scaling. Category `encounter` is the front/back group formula; the fight itself is still one creature. A craft recipe may set `requiresSkill` and `requiresFacilityTier`.
 
 ## dungeon.json — format `dungeon`
 

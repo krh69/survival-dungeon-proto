@@ -67,6 +67,13 @@ export function decide(game: Game, actor: Actor) {
     actor.aiTargetPos = null
     return
   }
+  if (game.state.zone !== 'base') {
+    setGoal(game, actor, '拠点で待つ')
+    actor.aiAction = null
+    actor.aiTargetUid = null
+    actor.aiTargetPos = { ...actor.home }
+    return
+  }
   const chara = game.content.charas.get(actor.charaId)
   if (!chara) return
   const ai = pObj(chara, 'aiParams')
@@ -82,7 +89,7 @@ export function decide(game: Game, actor: Actor) {
     go(game, actor, bowelToilet, `care:relief:bowels:${bowelToilet.uid}`, '大便器を使う')
     return
   }
-  if (actor.bodyTemp < num('warmBelowTemp') && hasDirtyWater(game, actor) && boilDirty(game, actor)) return
+  if (hasDirtyWater(game, actor) && boilDirty(game, actor)) return
   if (actor.needs.thirst <= num('drinkBelowThirst')) {
     if (game.canDrink(actor)) {
       setGoal(game, actor, '清水を飲む')
@@ -109,7 +116,7 @@ export function decide(game: Game, actor: Actor) {
       if (station) {
         const b = game.content.buildings.get(station.defId)
         const fuel = b && typeof b.params.fuelItem === 'string' ? b.params.fuelItem : ''
-        if (fuel && countOf(actor.inventory, fuel) > 0) {
+        if (fuel && game.hasFuel(actor, fuel)) {
           go(game, actor, station, `fuel:${station.uid}`, '焚火に薪をくべる')
           return
         }
@@ -162,9 +169,13 @@ export function decide(game: Game, actor: Actor) {
     const indoors = game.nearestIndoor(actor.pos)
     const fire = nearest(game.buildingsWith('heat').filter((e) => e.lit), actor.pos)
     const unlit = nearest(game.buildingsWith('heat').filter((e) => !e.lit), actor.pos)
+    const unlitDef = unlit ? game.content.buildings.get(unlit.defId) : undefined
+    const unlitFuel = unlitDef && typeof unlitDef.params.fuelItem === 'string' ? unlitDef.params.fuelItem : ''
+    const canLight = !!unlit && !!unlitFuel && game.hasFuel(actor, unlitFuel)
     const indoorDist = indoors ? dist(actor.pos, indoors) : Infinity
     const fireDist = fire ? dist(actor.pos, fire.pos) : Infinity
-    if (indoors && indoorDist <= fireDist) {
+    const lightDist = canLight && unlit ? dist(actor.pos, unlit.pos) : Infinity
+    if (indoors && indoorDist <= Math.min(fireDist, lightDist)) {
       setGoal(game, actor, '屋内へ向かう（暖を取る）')
       actor.aiAction = null
       actor.aiTargetUid = null
@@ -182,16 +193,9 @@ export function decide(game: Game, actor: Actor) {
     if (unlit) {
       const def = game.content.buildings.get(unlit.defId)
       const fuel = def && typeof def.params.fuelItem === 'string' ? def.params.fuelItem : ''
-      if (fuel && countOf(actor.inventory, fuel) > 0) {
+      if (fuel && game.hasFuel(actor, fuel)) {
         go(game, actor, unlit, `fuel:${unlit.uid}`, '焚火に火をつける')
         return
-      }
-      if (fuel && game.state.stash.some((s) => s.id === fuel && s.n > 0)) {
-        const stash = nearest(game.objectsByCategory('stash'), actor.pos)
-        if (stash) {
-          go(game, actor, stash, `stash_take:${fuel}`, '焚火の薪を取る')
-          return
-        }
       }
     }
   }
@@ -293,8 +297,14 @@ function urgent(game: Game, actor: Actor): boolean {
     const fire = nearest(game.buildingsWith('heat').filter((e) => e.lit), actor.pos)
     const unlit = nearest(game.buildingsWith('heat').filter((e) => !e.lit), actor.pos)
     const fuel = unlit ? String(game.content.buildings.get(unlit.defId)?.params.fuelItem ?? '') : ''
-    const canLight = !!fuel && (countOf(actor.inventory, fuel) > 0 || game.state.stash.some((s) => s.id === fuel && s.n > 0))
+    const canLight = !!fuel && game.hasFuel(actor, fuel)
     if (game.nearestIndoor(actor.pos) || fire || canLight) return true
+  }
+  if (hasDirtyWater(game, actor)) {
+    const litBoil = nearest(game.buildingsWith('boil').filter((e) => e.lit), actor.pos)
+    const unlitBoil = nearest(game.buildingsWith('boil').filter((e) => !e.lit), actor.pos)
+    const boilFuel = unlitBoil ? String(game.content.buildings.get(unlitBoil.defId)?.params.fuelItem ?? '') : ''
+    if (litBoil || (unlitBoil && game.hasFuel(actor, boilFuel))) return true
   }
   if ((actor.needs.cleanliness ?? 100) <= num('washBelowCleanliness')) return true
   const night = isNight(game)
@@ -322,16 +332,9 @@ function boilDirty(game: Game, actor: Actor): boolean {
   const def = game.content.buildings.get(station.defId)
   const fuel = def && typeof def.params.fuelItem === 'string' ? def.params.fuelItem : ''
   if (!fuel) return false
-  if (countOf(actor.inventory, fuel) > 0) {
-    go(game, actor, station, `fuel:${station.uid}`, '焚火に薪をくべてから沸かす')
+  if (game.hasFuel(actor, fuel)) {
+    go(game, actor, station, `fuel:${station.uid}`, '焚火に火をつけてから沸かす')
     return true
-  }
-  if (game.state.stash.some((s) => s.id === fuel && s.n > 0)) {
-    const stash = nearest(game.objectsByCategory('stash'), actor.pos)
-    if (stash) {
-      go(game, actor, stash, `stash_take:${fuel}`, '沸かすための薪を取る')
-      return true
-    }
   }
   return false
 }

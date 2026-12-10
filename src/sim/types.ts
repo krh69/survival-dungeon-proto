@@ -147,8 +147,7 @@ export interface DungeonState {
   prevY: number
   phase: 'explore' | 'combat'
   rescue: { x: number; y: number; id: string; name: string; mark: string; done: boolean } | null
-  ambushMul: number
-  ambushUntil: number
+  naruko: { x: number; y: number; mul: number; until: number } | null
 }
 
 export interface CombatState {
@@ -224,8 +223,9 @@ export interface GameState {
   campMenu: boolean
   tradeExp: number
   settlementLevel: number
-  worldOpen: boolean
+  zone: 'base' | 'world' | 'community'
   worldZone: string
+  baseReturn: Vec3 | null
   farm: { cropId: string; startMin: number; stage: string } | null
 }
 

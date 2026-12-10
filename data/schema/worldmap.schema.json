@@ -15,6 +15,16 @@
       "required": ["id", "price"],
       "properties": { "id": { "type": "string" }, "price": { "type": "number", "minimum": 0 } }
     },
+    "placeholder": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "note"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "note": { "type": "string", "minLength": 1 }
+      }
+    },
     "record": {
       "type": "object",
       "additionalProperties": false,
@@ -30,7 +40,15 @@
           "required": ["buys", "sells"],
           "properties": {
             "buys": { "type": "array", "items": { "$ref": "#/$defs/offer" } },
-            "sells": { "type": "array", "items": { "$ref": "#/$defs/offer" } }
+            "sells": { "type": "array", "items": { "$ref": "#/$defs/offer" } },
+            "mapX": { "type": "number" },
+            "mapZ": { "type": "number" },
+            "baseX": { "type": "number" },
+            "baseZ": { "type": "number" },
+            "mapHalf": { "type": "number", "exclusiveMinimum": 0 },
+            "zoneHalf": { "type": "number", "exclusiveMinimum": 0 },
+            "arriveGap": { "type": "number", "exclusiveMinimum": 0 },
+            "placeholders": { "type": "array", "items": { "$ref": "#/$defs/placeholder" } }
           }
         }
       }

@@ -3,33 +3,30 @@
   "formatVersion": 1,
   "records": [
     {
-      "id": "slums",
-      "name": "スラム",
-      "category": "settlement",
-      "flavor": "人が残った崩れかけの街区。",
-      "params": {
-        "buys": [{ "id": "hide", "price": 8 }, { "id": "berry_wine", "price": 20 }],
-        "sells": [{ "id": "coin", "price": 1 }]
-      }
-    },
-    {
       "id": "community",
       "name": "崩壊後の共同体",
       "category": "settlement",
-      "flavor": "畑と柵のある集まり。",
+      "flavor": "この世界そのものが崩壊したかつての日本。人が残った街区と畑は同じ一つの共同体。",
       "params": {
-        "buys": [{ "id": "wood", "price": 4 }, { "id": "sweet_potato", "price": 12 }],
-        "sells": [{ "id": "sweet_potato_seed", "price": 6 }]
-      }
-    },
-    {
-      "id": "former_japan",
-      "name": "かつての日本",
-      "category": "settlement",
-      "flavor": "看板の残る元の街。",
-      "params": {
-        "buys": [{ "id": "rope", "price": 10 }],
-        "sells": [{ "id": "fiber", "price": 3 }]
+        "buys": [
+          { "id": "hide", "price": 8 },
+          { "id": "berry_wine", "price": 20 },
+          { "id": "wood", "price": 4 },
+          { "id": "sweet_potato", "price": 12 }
+        ],
+        "sells": [{ "id": "sweet_potato_seed", "price": 6 }],
+        "mapX": 8,
+        "mapZ": 0,
+        "baseX": 0,
+        "baseZ": -10,
+        "mapHalf": 16,
+        "zoneHalf": 8,
+        "arriveGap": 4,
+        "placeholders": [
+          { "id": "guild", "name": "冒険者ギルド", "note": "手続き型の依頼は未実装" },
+          { "id": "shop", "name": "店", "note": "開発度による在庫は未実装。取引は今の売買表のまま" },
+          { "id": "factions", "name": "敵対勢力", "note": "未実装" }
+        ]
       }
     }
   ]

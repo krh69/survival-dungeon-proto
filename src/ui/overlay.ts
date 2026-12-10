@@ -127,9 +127,14 @@ export class Overlay {
       const d = snap.dungeon
       const weather = game.state.mode === 'field' ? (isRaining(game) ? '雨' : '風') : ''
       const shelter = game.shelterWord(game.player.pos)
+      const zoneName = game.state.zone === 'world'
+        ? '世界地図'
+        : game.state.zone === 'community'
+          ? (game.content.zones.get(game.state.worldZone)?.name ?? '共同体')
+          : ''
       status.textContent = d
         ? `${snap.clock.label}　${d.floor}階 ティア${d.tier}　地形:${d.landscapeName}　seed ${snap.seed}`
-        : `${snap.clock.label}　${snap.mode}　${shelter}　${weather}　seed ${snap.seed}`
+        : `${snap.clock.label}　${zoneName || snap.mode}　${shelter}　${weather}　seed ${snap.seed}`
     }
     for (const [cmd, on] of [
       ['pause', snap.paused || (!snap.paused && snap.timeScale === 1)],

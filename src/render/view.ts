@@ -42,6 +42,7 @@ export class View {
   private hovered: { gx: number; gz: number } | null = null
   private readonly raycaster = new THREE.Raycaster()
   private readonly ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
+  private readonly groundMat = new THREE.MeshLambertMaterial({ color: '#4d6b38' })
   private readonly hit = new THREE.Vector3()
 
   constructor(container: HTMLElement) {
@@ -60,10 +61,7 @@ export class View {
     this.sun = new THREE.DirectionalLight('#fff2cc', 1.1)
     this.sun.position.set(12, 18, 8)
     this.field.add(this.sun)
-    const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(40, 40),
-      new THREE.MeshLambertMaterial({ color: '#4d6b38' }),
-    )
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), this.groundMat)
     ground.rotation.x = -Math.PI / 2
     this.field.add(ground)
     this.grid = new THREE.GridHelper(36, 18, '#d5c07a', '#2f4a30')
@@ -108,9 +106,20 @@ export class View {
     this.mode = game.state.mode
     const clock = game.clock()
     const day = clock.hour >= 6 && clock.hour < 18 ? Math.sin(((clock.hour - 6) / 12) * Math.PI) : 0
-    this.sun.intensity = 0.15 + day * 1.15
-    ;(this.field.background as THREE.Color).set(day > 0.15 ? '#87b4d6' : '#141a28')
-    this.grid.visible = game.state.buildMode && game.state.mode === 'field'
+    if (game.state.zone === 'world') {
+      this.sun.intensity = 0.35
+      ;(this.field.background as THREE.Color).set('#1c2433')
+      this.groundMat.color.set('#2c3848')
+    } else if (game.state.zone === 'community') {
+      this.sun.intensity = 0.7
+      ;(this.field.background as THREE.Color).set('#8aa0a8')
+      this.groundMat.color.set('#6d7d62')
+    } else {
+      this.sun.intensity = 0.15 + day * 1.15
+      ;(this.field.background as THREE.Color).set(day > 0.15 ? '#87b4d6' : '#141a28')
+      this.groundMat.color.set('#4d6b38')
+    }
+    this.grid.visible = game.state.buildMode && game.state.mode === 'field' && game.state.zone === 'base'
     if (game.state.mode === 'field') {
       if (this.dungeonRoot.children.length) this.clearDungeon()
       this.syncField(game, yaw, pitch)
@@ -321,13 +330,9 @@ function addSolidCell(root: THREE.Group, cellData: Cell, cx: number, cz: number,
 function imageLabel(src: string, text: string, x: number, y: number, z: number, boxW: number, boxH: number): CSS2DObject {
   const div = document.createElement('div')
   div.className = 'label'
+  div.style.position = 'relative'
   div.style.width = `${boxW}px`
   div.style.height = `${boxH}px`
-  div.style.display = 'flex'
-  div.style.flexDirection = 'column'
-  div.style.alignItems = 'center'
-  div.style.justifyContent = 'center'
-  div.style.textAlign = 'center'
   const img = document.createElement('img')
   img.src = src
   img.alt = text
@@ -336,17 +341,28 @@ function imageLabel(src: string, text: string, x: number, y: number, z: number, 
     img.dataset.fallback = '1'
     img.src = FALLBACK_PORTRAIT
   })
-  img.style.display = 'block'
+  // CSS2DRenderer clears element.style.display every frame, so flex on this div never sticks.
+  // A block image then sits at the left of a box larger than the bitmap. Pin it to the bottom center.
+  img.style.position = 'absolute'
+  img.style.left = '50%'
+  img.style.bottom = '0'
+  img.style.transform = 'translateX(-50%)'
   img.style.width = 'auto'
   img.style.height = 'auto'
   img.style.maxWidth = '100%'
   img.style.maxHeight = '100%'
   img.style.objectFit = 'contain'
+  img.style.objectPosition = 'center bottom'
   img.style.imageRendering = 'auto'
   const cap = document.createElement('div')
   cap.textContent = text
+  cap.style.position = 'absolute'
+  cap.style.left = '50%'
+  cap.style.top = '0'
+  cap.style.transform = 'translateX(-50%)'
   div.append(img, cap)
   const obj = new CSS2DObject(div)
+  obj.center.set(0.5, 1)
   obj.position.set(x, y, z)
   return obj
 }
@@ -369,8 +385,10 @@ function dispose(obj: THREE.Object3D) {
 
 function collect(game: Game): Draw[] {
   const out: Draw[] = []
+  const away = game.state.zone !== 'base'
   for (const actor of game.state.actors) {
     if (actor.abducted) continue
+    if (away && actor.id !== 'player') continue
     if (game.state.mode === 'dungeon' && actor.inParty) continue
     const rec = game.content.charas.get(actor.charaId)
     out.push({
@@ -387,8 +405,30 @@ function collect(game: Game): Draw[] {
       dead: false,
     })
   }
+  if (game.state.zone === 'world') {
+    const zone = game.content.zones.values().next().value
+    const p = zone?.params ?? {}
+    const num = (k: string, d: number) => (typeof p[k] === 'number' ? (p[k] as number) : d)
+    out.push(marker('mark:base', '拠点', '#d5c07a', num('baseX', 0), num('baseZ', -10)))
+    out.push(marker('mark:community', zone?.name ?? '崩壊後の共同体', '#c45c26', num('mapX', 8), num('mapZ', 0)))
+    return out
+  }
+  if (game.state.zone === 'community') {
+    const rows = Array.isArray(game.content.zones.values().next().value?.params.placeholders)
+      ? (game.content.zones.values().next().value?.params.placeholders as { id?: string; name?: string }[])
+      : []
+    rows.forEach((row, i) => {
+      if (!row || typeof row.id !== 'string') return
+      out.push(marker(`mark:${row.id}`, `${row.name ?? row.id}（未実装）`, '#9bb', (i - 1) * 4, 2))
+    })
+    return out
+  }
   for (const ent of game.state.entities) out.push(drawEntity(game, ent))
   return out
+}
+
+function marker(uid: string, label: string, color: string, x: number, z: number): Draw {
+  return { uid, shape: 'box', color, label, x, y: 0, z, yaw: 0, edge: null, lit: false, dead: false }
 }
 
 function drawEntity(game: Game, ent: Entity): Draw {

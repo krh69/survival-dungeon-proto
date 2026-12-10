@@ -17,18 +17,19 @@
       "id": "camp_latrine",
       "name": "排泄場所",
       "category": "relief",
-      "flavor": "その場で用を足す。木材は要らない。",
-      "params": { "cost": [] }
+      "flavor": "その場で用を足す。木材は要らない。清潔は大きく下がる。",
+      "params": { "cost": [], "cleanlinessLoss": 36 }
     },
     {
       "id": "camp_naruko",
       "name": "鳴子",
       "category": "alarm",
-      "flavor": "縄で鳴子を仕掛ける。次の休憩の奇襲確率が下がる。",
+      "flavor": "縄で鳴子を仕掛ける。仕掛けたマスで休むあいだだけ奇襲が半分。そのマスを離れると効かない。",
       "params": {
         "cost": [{ "id": "rope", "n": 1 }],
         "ambushMul": 0.5,
-        "minutes": 180
+        "minutes": 180,
+        "scope": "tile"
       }
     }
   ]

@@ -1146,9 +1146,31 @@ function main() {
   g.toggleCampMenu()
   g.perform('camp_build:camp_fire')
   check(hasLog(g, 'キャンプ 焚火'), 'dungeon camp fire')
+  g.setNeed('player', 'cleanliness', 80)
+  g.setNeed('player', 'bladder', 50)
+  g.setNeed('player', 'bowels', 50)
+  g.perform('camp_build:camp_latrine')
+  check(g.player.needs.bladder === 0 && g.player.needs.bowels === 0, 'latrine clears bladder and bowels')
+  check(Math.abs(g.player.needs.cleanliness - 44) < 0.2, `latrine cleanliness loss 36 (${g.player.needs.cleanliness})`)
   g.give('player', 'rope', 1)
   g.perform('camp_build:camp_naruko')
-  check(live().dungeon?.ambushMul === 0.5, 'naruko lowers ambush')
+  const placed = live().dungeon
+  check(placed?.naruko?.mul === 0.5 && placed.naruko.x === placed.x && placed.naruko.y === placed.y, 'naruko is stored on this tile')
+  check(hasLog(g, '離れると効かない'), 'naruko log says the effect leaves with the tile')
+  const homeX = placed!.x
+  const homeY = placed!.y
+  placed!.x = homeX === 0 ? 1 : 0
+  g.setNeed('player', 'hunger', 90)
+  g.setNeed('player', 'thirst', 90)
+  g.setBodyTemp('player', 36.6)
+  g.queueRolls([0.99])
+  g.perform('dungeon_camp')
+  check(hasLog(g, 'では効かない'), 'naruko does not apply off its tile')
+  placed!.x = homeX
+  placed!.y = homeY
+  g.queueRolls([0.99])
+  g.perform('dungeon_camp')
+  check(hasLog(g, 'で奇襲を0.5倍'), 'naruko applies while resting on its tile')
   g.companion.traumatized = true
   g.companion.traumaPoints = 40
   g.companion.busy = { remainingMin: 10, label: '寝込む', kind: 'care', payload: { category: 'sleep', mode: 'bed' } }
@@ -1157,6 +1179,86 @@ function main() {
   g.teleport('player', g.companion.pos.x + 0.2, g.companion.pos.z)
   g.perform('comfort')
   check(Math.abs(g.companion.traumaPoints - 32) < 0.2, `comfort heals 8 (${g.companion.traumaPoints})`)
+
+  g.companion.traumatized = false
+  g.companion.traumaPoints = 0
+  g.companion.busy = null
+  g.companion.inParty = false
+  for (const id of ['hunger', 'thirst', 'cleanliness'] as const) g.setNeed('companion', id, 80)
+  g.setNeed('companion', 'bladder', 0)
+  g.setNeed('companion', 'bowels', 0)
+  g.setNeed('companion', 'fatigue', 0)
+  g.setBodyTemp('companion', 34)
+  g.companion.water.contentsMl = {}
+  g.companion.inventory = g.companion.inventory.filter((s) => s.id !== 'wood')
+  g.player.inventory = g.player.inventory.filter((s) => s.id !== 'wood')
+  g.state.stash = g.state.stash.filter((s) => s.id !== 'wood')
+  g.state.stash.push({ id: 'wood', n: 1 })
+  for (const ent of g.buildingsWith('heat')) {
+    ent.lit = false
+    ent.fuelMin = 0
+  }
+  g.give('player', 'wood', 2)
+  g.give('player', 'stone', 2)
+  const campFire = place(g, 'campfire', 7, 7)
+  g.teleport('companion', campFire.pos.x, campFire.pos.z)
+  g.player.inventory = g.player.inventory.filter((s) => s.id !== 'wood')
+  g.advance(1)
+  const lit = g.state.entities.find((e) => e.uid === campFire.uid)
+  check(lit?.lit === true, 'cold companion lights a fire from stash wood')
+  check(hasLog(g, '拠点の保管'), 'fuel log names base storage')
+  check(!g.state.stash.some((s) => s.id === 'wood' && s.n > 0), 'stash wood was consumed')
+  if (lit) {
+    lit.lit = false
+    lit.fuelMin = 0
+  }
+  g.companion.inventory = g.companion.inventory.filter((s) => s.id !== 'wood')
+  g.player.inventory = g.player.inventory.filter((s) => s.id !== 'wood')
+  g.state.stash = g.state.stash.filter((s) => s.id !== 'wood')
+  g.give('player', 'wood', 1)
+  g.setBodyTemp('companion', 36.8)
+  g.companion.water.contentsMl = { dirty_water: 400 }
+  g.teleport('companion', campFire.pos.x, campFire.pos.z)
+  g.advance(1)
+  const boiled = g.state.entities.find((e) => e.uid === campFire.uid)
+  check(boiled?.lit === true, 'dirty water lights the fire while warm')
+  check(hasLog(g, 'プレイヤーの荷物'), 'fuel log names the player bag')
+  check(g.count('player', 'wood') === 0, 'player wood was consumed in place')
+
+  check(g.content.zones.size === 1 && g.content.zones.has('community'), 'one settlement')
+  check(!g.content.zones.has('slums') && !g.content.zones.has('former_japan'), 'slum and former japan are gone')
+  g.teleport('player', 0, 17)
+  g.moveAvatar(0, 1, 1)
+  const onMap = g.state.zone
+  check(onMap === 'world', 'base edge enters the world map')
+  check(hasLog(g, '世界地図へ出た'), 'world map entry is logged')
+  const zone = g.content.zones.get('community')!
+  const mx = Number(zone.params.mapX)
+  const mz = Number(zone.params.mapZ)
+  g.teleport('player', mx, mz + 2)
+  g.moveAvatar(0, -1, 0.4)
+  const inTown = g.state.zone
+  check(inTown === 'community', 'marker loads the community zone')
+  check(hasLog(g, '崩壊後の共同体に入った'), 'community entry is logged')
+  check(g.getActions().some((a) => a.id === 'notice:guild'), 'guild placeholder is listed')
+  check(g.getActions().some((a) => a.id === 'notice:shop') && g.getActions().some((a) => a.id === 'notice:factions'), 'shop and factions are placeholders')
+  check(g.getActions().some((a) => a.id === 'trade:sell:hide') && g.getActions().some((a) => a.id === 'trade:sell:wood'), 'merged trade list')
+  g.perform('notice:shop')
+  check(hasLog(g, '開発度による在庫は未実装'), 'shop does not invent stock')
+  const exp = g.state.tradeExp
+  g.give('player', 'hide', 1)
+  g.perform('trade:sell:hide')
+  check(g.state.tradeExp === exp + 8, `trade exp still adds the price (${g.state.tradeExp})`)
+  check(g.state.settlementLevel === Math.floor(g.state.tradeExp / 100), 'settlement level stays floor(tradeExp/100)')
+  g.teleport('player', 0, 7)
+  g.moveAvatar(0, 1, 1)
+  const leftTown = g.state.zone
+  check(leftTown === 'world', 'community edge returns to the world map')
+  g.teleport('player', 0, -8)
+  g.moveAvatar(0, -1, 0.5)
+  const homeAgain = g.state.zone
+  check(homeAgain === 'base', 'base marker returns home')
+  check(hasLog(g, '拠点へ戻った'), 'return home is logged')
 
   const snap = JSON.parse(JSON.stringify(g.snapshot())) as { mode: string; dataFiles: unknown[]; actors: { needs: unknown }[]; brews: unknown[] }
   check(snap.mode === 'field' && snap.dataFiles && snap.actors[0].needs && Array.isArray(snap.brews), 'snapshot is json')
