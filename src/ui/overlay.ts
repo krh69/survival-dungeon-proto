@@ -26,6 +26,7 @@ export class Overlay {
     document.getElementById('status')?.addEventListener('click', (ev) => {
       const cmd = (ev.target as HTMLElement).closest('button')?.dataset.cmd ?? ''
       if (cmd === 'status-close') this.statusOpen = false
+      else if (cmd.startsWith('party_toggle:')) this.game.perform(cmd)
       else if (cmd.startsWith('member:')) this.statusId = cmd.slice(7)
       else if (cmd.startsWith('tab:')) this.statusTab = cmd.slice(4)
       this.statusKey = ''
@@ -107,12 +108,7 @@ export class Overlay {
         + `HP ${game.player.hp.toFixed(0)}/${game.player.maxHp}　攻${gear?.attack ?? 0} 防${gear?.defense ?? 0}<br>`
         + `<span class="hint">${esc(flavorLine(game))}</span>`
     }
-    const run = document.getElementById('runstate')
-    if (run) {
-      const paused = game.state.paused || game.state.timeScale <= 0
-      run.className = paused ? 'paused' : 'running'
-      run.textContent = paused ? '停止中' : `${game.state.timeScale}倍速`
-    }
+    document.getElementById('view')?.classList.toggle('reading', this.statusOpen)
     const banner = document.getElementById('banner')
     if (banner) {
       const lines: string[] = []
@@ -143,13 +139,12 @@ export class Overlay {
     const hud = document.getElementById('hud')
     if (!hud || key === this.hudKey) return
     this.hudKey = key
-    const buildHint = this.game.state.buildMode ? '　Q: 回転　E: 設置　X: 撤去' : ''
-    const where = this.game.state.mode === 'dungeon'
-      ? 'ダンジョン: W前進 A左 D右 S後退'
-      : 'フィールド: WASD移動　ドラッグで視点'
+    const buildHint = this.game.state.buildMode ? '　Q 回転　E 設置　X 撤去' : ''
+    const hint = this.game.state.mode === 'dungeon'
+      ? 'ダンジョン: W前進 A左 D右 S後退　E 操作/攻撃　R 飲む　G 食べる　L 所持　I 持ち物　C ステータス　B キャンプ　F 攻撃　X 防御　V 逃げる　ESC メニュー'
+      : `フィールド: WASD移動　ドラッグで視点　E 操作/攻撃　R 飲む　G 食べる　L 所持　I 持ち物　C ステータス　B 建築${buildHint}　ESC メニュー`
     const row = buttons.map((a) => `<button data-act="${esc(a.id)}">${esc(a.label)}</button>`).join('')
-    hud.innerHTML = `<div class="panel"><div class="hint">${where}　E操作/攻撃　R飲む　G食べる${buildHint}</div><div class="row">${row}</div>`
-      + `<div class="hint">C ステータス　B ${this.game.state.mode === 'dungeon' ? 'キャンプ' : '建築'}　ドラッグ/WASD 視点　E 操作/攻撃　R 飲む　G 食べる　L 所持　I 持ち物　ESC メニュー</div></div>`
+    hud.innerHTML = `<div class="panel"><div class="hint">${hint}</div><div class="row">${row}</div></div>`
     hud.querySelectorAll('button[data-act]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.game.perform((btn as HTMLButtonElement).dataset.act ?? '')
@@ -161,7 +156,10 @@ export class Overlay {
   private paintParty() {
     const root = document.getElementById('party')
     if (!root) return
-    const members = [this.game.player, ...this.game.companions]
+    const seats = this.game.partyCap() + 1
+    const members = this.game.state.mode === 'dungeon'
+      ? [this.game.player, ...this.game.companions.filter((c) => c.inParty)]
+      : [this.game.player, ...this.game.companions.filter((c) => c.party)]
     const key = members.map((a) => `${a.id}:${a.hp.toFixed(0)}:${a.mp.toFixed(0)}:${a.debuffs.map((d) => d.id).join(',')}:${a.traumaPoints.toFixed(0)}`).join('|')
     if (key === root.dataset.key) return
     root.dataset.key = key
@@ -178,8 +176,8 @@ export class Overlay {
         + `MP ${a.mp.toFixed(0)}/${a.maxMp}<div class="bar mp"><span style="width:${mp}%"></span></div>`
         + `<div class="tags">${tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div></div></div>`
     }).join('')
-    const empty = Array.from({ length: Math.max(0, 6 - members.length) }, () => `<div class="slot"><div class="ph">—</div><div>— （未編成）</div></div>`).join('')
-    root.innerHTML = `<div class="gold" style="padding:8px"><h3>パーティー (${members.length}/6)</h3>${cards}${empty}</div>`
+    const empty = Array.from({ length: Math.max(0, seats - members.length) }, () => `<div class="slot"><div class="ph">—</div><div>— （未編成）</div></div>`).join('')
+    root.innerHTML = `<div class="gold" style="padding:8px"><h3>パーティー (${members.length}/${seats})</h3>${cards}${empty}</div>`
     markMissing(root)
   }
 
@@ -375,7 +373,11 @@ export class Overlay {
       }
     }
     const pause = document.querySelector('button[data-cmd="pause"]')
-    if (pause) pause.textContent = snap.paused ? '再生' : '停止'
+    if (pause) {
+      const waiting = snap.paused
+      pause.textContent = waiting ? '再生' : '停止'
+      pause.classList.toggle('warn', waiting)
+    }
     this.fillLog()
     this.paintStatus()
     this.paintFacility()
@@ -539,7 +541,7 @@ export class Overlay {
     const members = [this.game.player, ...this.game.companions]
     if (!members.some((a) => a.id === this.statusId)) this.statusId = members[0]?.id ?? 'player'
     const actor = members.find((a) => a.id === this.statusId) ?? members[0]
-    const key = `${this.statusId}|${this.statusTab}|${members.map((a) => a.id + a.hp.toFixed(0)).join(',')}|${actor?.profile.blurb ?? ''}`
+    const key = `${this.statusId}|${this.statusTab}|${this.game.state.mode}|${this.game.state.zone}|${members.map((a) => a.id + (a.category === 'companion' && a.party ? 'P' : 'W') + a.hp.toFixed(0)).join(',')}|${actor?.profile.blurb ?? ''}`
     if (!actor || key === this.statusKey) {
       root.classList.add('open')
       return
@@ -551,18 +553,23 @@ export class Overlay {
       ['skills', 'トリート・スキル'],
       ['gear', '装備・所持'],
     ]
+    const atBase = this.game.state.mode === 'field' && this.game.state.zone === 'base'
     const list = members.map((a) => {
       const hp = a.maxHp > 0 ? Math.max(0, Math.min(100, (a.hp / a.maxHp) * 100)) : 0
       const mp = a.maxMp > 0 ? Math.max(0, Math.min(100, (a.mp / a.maxMp) * 100)) : 0
-      return `<button class="who${a.id === actor.id ? ' on' : ''}" data-cmd="member:${esc(a.id)}">${img(a.profile.face, 'face')}<span>${esc(a.name)} <span class="hint">Lv —</span><br>`
-        + `HP<div class="bar hp"><span style="width:${hp}%"></span></div>MP<div class="bar mp"><span style="width:${mp}%"></span></div></span></button>`
+      const seat = a.category === 'companion' ? (a.party ? 'パーティ' : '待機') : ''
+      const toggle = a.category === 'companion'
+        ? `<button data-cmd="party_toggle:${esc(a.id)}"${atBase ? '' : ' disabled'}>${a.party ? '待機にする' : 'パーティへ'}</button>`
+        : ''
+      return `<div class="who-row"><button class="who${a.id === actor.id ? ' on' : ''}" data-cmd="member:${esc(a.id)}">${img(a.profile.face, 'face')}<span>${esc(a.name)} <span class="hint">${esc(seat)} ${esc(a.id)}</span><br>`
+        + `HP<div class="bar hp"><span style="width:${hp}%"></span></div>MP<div class="bar mp"><span style="width:${mp}%"></span></div></span></button>${toggle}</div>`
     }).join('')
     const hp = actor.maxHp > 0 ? Math.max(0, Math.min(100, (actor.hp / actor.maxHp) * 100)) : 0
     const mp = actor.maxMp > 0 ? Math.max(0, Math.min(100, (actor.mp / actor.maxMp) * 100)) : 0
     const klass = actor.profile.archetypeName || '—'
     root.classList.add('open')
     root.innerHTML = `<div class="members"><h3>ステータス</h3>${list}<div class="hint">1 / 1</div><button data-cmd="status-close">閉じる</button></div>`
-      + `<div class="page">${img(actor.profile.standee, 'stand')}<h3>${esc(actor.name)} <span class="hint">Lv —</span></h3>`
+      + `<div class="page">${img(actor.profile.standee, 'stand')}<h3>${esc(actor.name)} <span class="hint">Lv —　ID ${esc(actor.id)}</span></h3>`
       + `<div class="hint">${esc(klass)}　${actor.profile.row === 'back' ? '後衛' : '前衛'}</div>`
       + `HP ${actor.hp.toFixed(0)}/${actor.maxHp}<div class="bar hp"><span style="width:${hp}%"></span></div>`
       + `MP ${actor.mp.toFixed(0)}/${actor.maxMp}<div class="bar mp"><span style="width:${mp}%"></span></div>`

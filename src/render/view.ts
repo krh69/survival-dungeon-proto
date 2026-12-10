@@ -51,6 +51,7 @@ export class View {
     this.canvas = this.renderer.domElement
     container.appendChild(this.canvas)
     this.css = new CSS2DRenderer()
+    this.css.domElement.id = 'labels'
     this.css.domElement.style.position = 'absolute'
     this.css.domElement.style.inset = '0'
     this.css.domElement.style.pointerEvents = 'none'

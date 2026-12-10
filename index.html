@@ -36,10 +36,15 @@
         background: rgba(12,16,12,.88); border: 1px solid #3d5140; border-radius: 8px;
         padding: 6px 8px; font-size: 13px; color: #f0d78c; pointer-events: none; white-space: pre; }
       #brew[hidden] { display: none; }
-      #runstate { position: absolute; top: 8px; right: 8px; z-index: 6; pointer-events: none;
-        font-size: 22px; font-weight: 800; letter-spacing: 0.04em; padding: 8px 14px; border-radius: 8px; }
-      #runstate.running { background: rgba(20, 60, 28, .92); color: #e4ffd4; border: 2px solid #8dcc7a; }
-      #runstate.paused { background: rgba(120, 32, 24, .92); color: #ffe0d8; border: 2px solid #ff8d7a; }
+      button.warn { background: #8a2a22; border-color: #ff8d7a; color: #ffe0d8; }
+      #view.reading #topbar,
+      #view.reading #party,
+      #view.reading #banner,
+      #view.reading #minimap,
+      #view.reading #hud,
+      #view.reading #brew,
+      #view.reading #dock,
+      #view.reading #labels { visibility: hidden; }
       .row { display: flex; flex-wrap: wrap; gap: 4px; }
       button, select { font: inherit; background: #2a3828; color: #f3f0e4; border: 1px solid #4d6248;
         border-radius: 4px; padding: 3px 6px; cursor: pointer; }
@@ -124,7 +129,6 @@
       <div id="view">
         <pre id="minimap" hidden></pre>
         <div id="topbar"></div>
-        <div id="runstate" class="running">2倍速</div>
         <div id="clockbox">
           <div id="dyn-status"></div>
           <div class="row">
@@ -135,7 +139,6 @@
             <button data-cmd="h6">朝</button>
             <button data-cmd="h12">昼</button>
             <button data-cmd="h22">夜</button>
-            <button data-cmd="status">状態</button>
           </div>
         </div>
         <div id="banner"></div>
