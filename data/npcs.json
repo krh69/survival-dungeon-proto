@@ -39,7 +39,8 @@
         "stats": { "str": 10, "int": 8, "pie": 9, "vit": 10, "agi": 10, "luk": 8 },
         "traits": ["steady", "quick"],
         "skills": ["one_handed", "two_handed", "sword", "eye_of_mind", "strategy", "tactics", "craft"],
-        "magic": ["ember"]
+        "magic": ["ember"],
+        "mp": 20
       }
     },
     {

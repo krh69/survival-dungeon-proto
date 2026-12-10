@@ -213,7 +213,7 @@ World kinds that are not characters and not player-built.
 | `water` | `interact: "water"`, `liquid`, `shape`, `color` | `liquid` is the consumable id a scoop creates. |
 | `cave` | `interact: "cave"`, `shape`, `color` | Entrance to the dungeon. |
 | `stash` | `interact: "stash"`, `shape`, `color`, optional `startingItems` | Shared pile. Every stash object uses the one camp inventory. |
-| `farm_placeholder` | `interact: "none"`, `note`, `shape`, `color` | Drawn and logged. Not simulated. |
+| `farm_placeholder` | `interact: "none"`, `note`, `shape`, `color` | The one field plot. Sowing and the core clock grow whatever crop is assigned. |
 
 Samples: `berry_bush` / 茂み, `tree` / 木, `rock` / 岩, `pond` / 水辺, `cave_mouth` / 洞窟, `supply_stash` / 荷物, `farm_plot` / 畑.
 
@@ -314,7 +314,13 @@ Weapons require `params.slot = "weapon"` and `params.hands` 1 or 2. Armor `param
 
 `balance.json` category `formulas` lists the skill ids each formula reads. There is no per-weapon `trains` list. While resolving an action the core reads exactly those skills. `one_handed` in a list means the weapon style: `hands: 2` reads `two_handed` instead. A skill is counted once per actor per action even if two formulas in that action both name it. Defense and evasion are read when that actor is struck.
 
-At battle end the core turns each skill's use count into XP: `min(xpCapPerBattle, uses * xpPerUse * scale)`, with `scale` clamped from the gap between that skill's level and the enemy tier. The log is one line per skill (`経験`, use count, XP, scale) and a separate line on level-up. Cooking and crafting grant `craftXp` to the `craft` skill when the recipe finishes. Spell formulas are validated; no combat command casts a spell yet, so they do not accumulate uses.
+At battle end the core turns each skill's use count into XP: `min(xpCapPerBattle, uses * xpPerUse * scale)`, with `scale` clamped from the gap between that skill's level and the enemy tier. The log is one line per skill (`経験`, use count, XP, scale) and a separate line on level-up. Cooking and crafting grant `craftXp` to the `craft` skill when the recipe finishes. `combat_cast` reads `spellHit` and `spellPower`. Ember costs `mpCost` 5. Companion `mp` starts at 20.
+
+`attackMul` is only for category `attack`, the monster's first skill. Category `trained` and `craft` have no `attackMul`. A trained skill changes a number only when a formula list names it: the contribution is `(level - 1)` times the coefficient on that formula (`hitPerSkillLevel`, `skillPerLevel`, `defensePerSkillLevel`, `evasionPerSkillLevel`, or `magicPerLevel`).
+
+Facility buildings may set `tier` (1) and toilets may set `cleanlinessLoss`. `balance.json` category `facility` scales heat, bed trauma, bed HP, and bath trauma by `1 + (tier - 1) * step`, and applies the toilet loss only below `cleanTier`.
+
+`camp.json` is the dungeon camp menu (B). `crops.json` is the single-plot farm. `worldmap.json` is the edge map and trade prices. Landscapes add `groundTexture`, `wallTexture`, `groundColor`, `wallColor`. `dungeon.json` `portraitAnchorY` is the vertical center of the monster sprite. `balance.json` category `floor` replaces dungeon `statGrowth` for enemy scaling. Category `encounter` is the front/back group formula; the fight itself is still one creature. A craft recipe may set `requiresSkill` and `requiresFacilityTier`.
 
 ## dungeon.json — format `dungeon`
 

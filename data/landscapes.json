@@ -7,35 +7,80 @@
       "name": "洞窟",
       "category": "cave",
       "flavor": "岩の洞窟。ゴブリンとアントが出る。",
-      "params": { "races": ["goblin", "ant"] }
+      "params": {
+        "races": [
+          "goblin",
+          "ant"
+        ],
+        "groundTexture": "/data/img/terrain/cave_ground.png",
+        "wallTexture": "/data/img/terrain/cave_wall.png",
+        "groundColor": "#4e3428",
+        "wallColor": "#7a5340"
+      }
     },
     {
       "id": "ruins",
       "name": "遺跡",
       "category": "ruins",
       "flavor": "崩れた石造りの通路。ゴブリンとポルクスが出る。",
-      "params": { "races": ["goblin", "porx"] }
+      "params": {
+        "races": [
+          "goblin",
+          "porx"
+        ],
+        "groundTexture": "/data/img/terrain/ruins_ground.png",
+        "wallTexture": "/data/img/terrain/ruins_wall.png",
+        "groundColor": "#6b6358",
+        "wallColor": "#8a8175"
+      }
     },
     {
       "id": "civilized",
       "name": "街の建築",
       "category": "civilized",
       "flavor": "ダンジョンの中に残った街の区画。",
-      "params": { "races": ["goblin"] }
+      "params": {
+        "races": [
+          "goblin"
+        ],
+        "groundTexture": "/data/img/terrain/civilized_ground.png",
+        "wallTexture": "/data/img/terrain/civilized_wall.png",
+        "groundColor": "#5c5348",
+        "wallColor": "#9a8f82"
+      }
     },
     {
       "id": "outdoors",
       "name": "屋外",
       "category": "outdoors",
       "flavor": "ダンジョンの中なのに空が見える区画。ゴブリン、アント、ポルクスが出る。",
-      "params": { "races": ["goblin", "ant", "porx"] }
+      "params": {
+        "races": [
+          "goblin",
+          "ant",
+          "porx"
+        ],
+        "groundTexture": "/data/img/terrain/outdoors_ground.png",
+        "wallTexture": "/data/img/terrain/outdoors_wall.png",
+        "groundColor": "#3f6b3a",
+        "wallColor": "#6d8f62"
+      }
     },
     {
       "id": "eldritch",
       "name": "異界",
       "category": "eldritch",
       "flavor": "形の崩れた異界。ゴブリンとアントが出る。",
-      "params": { "races": ["goblin", "ant"] }
+      "params": {
+        "races": [
+          "goblin",
+          "ant"
+        ],
+        "groundTexture": "/data/img/terrain/eldritch_ground.png",
+        "wallTexture": "/data/img/terrain/eldritch_wall.png",
+        "groundColor": "#3a2a4a",
+        "wallColor": "#6a4a78"
+      }
     }
   ]
 }

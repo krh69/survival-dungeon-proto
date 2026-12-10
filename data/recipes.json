@@ -29,6 +29,18 @@
       }
     },
     {
+      "id": "craft_rope",
+      "name": "縄を撚る",
+      "category": "craft",
+      "flavor": "作業台で繊維を撚って縄にする。",
+      "params": {
+        "stationFunction": "craft",
+        "minutes": 6,
+        "input": [{ "id": "fiber", "n": 3 }],
+        "output": [{ "id": "rope", "n": 1 }]
+      }
+    },
+    {
       "id": "brew_berry_wine",
       "name": "ベリー酒",
       "category": "brew",
@@ -111,7 +123,9 @@
         "stationFunction": "craft",
         "minutes": 10,
         "input": [{ "id": "hide", "n": 1 }, { "id": "wood", "n": 1 }],
-        "output": [{ "id": "leather_cap", "n": 1 }]
+        "output": [{ "id": "leather_cap", "n": 1 }],
+        "requiresSkill": { "id": "craft", "level": 2 },
+        "requiresFacilityTier": 2
       }
     },
     {

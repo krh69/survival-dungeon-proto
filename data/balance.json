@@ -105,7 +105,8 @@
         "pointsOnAcquire": 100,
         "maxPoints": 100,
         "bedPerHour": 8,
-        "groundPerHour": 3
+        "groundPerHour": 3,
+        "comfortTrauma": 8
       }
     },
     {
@@ -158,6 +159,41 @@
         "evasion": ["eye_of_mind", "tactics"],
         "spellHit": ["eye_of_mind", "strategy"],
         "spellPower": ["strategy"]
+      }
+    },
+    {
+      "id": "tune_facility",
+      "name": "設備等級",
+      "category": "facility",
+      "flavor": "等級1が基準。高い等級ほど効果が増え、便所の汚れが消える。",
+      "params": {
+        "cleanTier": 2,
+        "heatTierStep": 0.5,
+        "bedTraumaStep": 0.5,
+        "bedHpPerHour": 1,
+        "bathTraumaStep": 0.5
+      }
+    },
+    {
+      "id": "tune_floor",
+      "name": "階層",
+      "category": "floor",
+      "flavor": "敵の成長係数。dungeon.json の statGrowth よりこちらを使う。",
+      "params": { "statGrowth": 0.35 }
+    },
+    {
+      "id": "tune_encounter",
+      "name": "隊列",
+      "category": "encounter",
+      "flavor": "戦闘力係数が階に対して低いほど、グループは大きくなる。戦闘そのものはまだ1体。",
+      "params": {
+        "frontGroups": 3,
+        "backGroups": 3,
+        "groupMin": 1,
+        "groupMax": 5,
+        "powerPerTier": 6,
+        "groupNumerator": 0.6,
+        "minRatio": 0.2
       }
     }
   ]

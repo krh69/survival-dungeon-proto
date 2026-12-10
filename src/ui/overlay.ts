@@ -67,7 +67,7 @@ export class Overlay {
       : 'B: 建築モードON/OFF'
     hud.innerHTML = `<div class="panel"><div class="hint">${this.game.state.mode === 'dungeon'
       ? 'ダンジョン: W前進 A左 D右 S後退 C休憩　戦闘: F戦う X防御 V逃走　I: 所持'
-      : `フィールド: WASD移動　ドラッグで視点　E操作 F攻撃 R飲む G食べる I: 所持　${buildHint}`}</div><div class="row">${buttons}</div></div>`
+      : `フィールド: WASD移動　ドラッグで視点　E操作 F攻撃 R飲む G食べる I: 所持　${buildHint}　ダンジョンB: キャンプ`}</div><div class="row">${buttons}</div></div>`
     hud.querySelectorAll('button[data-act]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.game.perform((btn as HTMLButtonElement).dataset.act ?? '')

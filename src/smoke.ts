@@ -130,6 +130,10 @@ function main() {
   check(loaded.races.get('ant')?.params.sizeClass === 'medium' && loaded.races.get('porx')?.params.sizeClass === 'medium', 'ant and porx are medium')
   const hitSkills = loaded.tuning.get('formulas')?.params.meleeHit as string[]
   check(hitSkills.includes('sword') && hitSkills.includes('one_handed') && hitSkills.includes('eye_of_mind'), 'hit formula reads sword, one_handed, eye of mind')
+  check(loaded.skills.get('eye_of_mind')?.params.attackMul == null, 'eye of mind has no attackMul')
+  check(loaded.skills.get('craft')?.params.attackMul == null, 'craft has no attackMul')
+  check(loaded.skills.get('power_shot')?.params.attackMul === 1.5, 'monster skill keeps attackMul')
+  check(loaded.tuning.get('floor')?.params.statGrowth === 0.35, 'floor growth coefficient')
   check((loaded.tuning.get('formulas')?.params.meleeDamage as string[]).includes('tactics'), 'damage formula reads tactics')
   check((loaded.tuning.get('formulas')?.params.defense as string[]).includes('strategy'), 'defense formula reads strategy')
   check(containSprite(100, 80, 256, 256).width === 100, 'portrait is not upscaled')
@@ -1103,6 +1107,56 @@ function main() {
   check(g.player.skills.two_handed.xp === 8, `spear trains two_handed ${g.player.skills.two_handed.xp}`)
   check(g.player.skills.one_handed.xp === handed, 'spear does not train one_handed')
   g.leaveDungeon(true)
+  g.companion.inParty = true
+  g.companion.mp = 20
+  g.companion.maxMp = 20
+  near(g, 'cave_mouth')
+  g.perform('enter_cave')
+  g.debugForceCombat()
+  const emberFight = live().combat
+  if (emberFight) emberFight.enemyHp = 1
+  g.queueRolls([0.99])
+  const eyeBefore = g.companion.skills.eye_of_mind?.xp ?? 0
+  g.perform('combat_cast:ember')
+  check(g.companion.mp === 15, `ember spent mp ${g.companion.mp}`)
+  check(hasLog(g, '火種を放った'), 'ember is logged')
+  check((g.companion.skills.eye_of_mind?.xp ?? 0) > eyeBefore, 'spell formula grants skill xp')
+  check(hasLog(g, '隊列'), 'formation is logged')
+  g.leaveDungeon(true)
+  g.give('player', 'hide', 2)
+  g.give('player', 'wood', 2)
+  g.teleport('player', bench!.pos.x + 0.4, bench!.pos.z)
+  g.perform(`craft:craft_cap:${bench!.uid}`)
+  check(hasLog(g, '未満'), 'locked recipe refuses a low skill or tier')
+  g.give('player', 'sweet_potato_seed', 1)
+  const plot = g.state.entities.find((e) => e.category === 'farm_placeholder')!
+  g.teleport('player', plot.pos.x + 0.4, plot.pos.z)
+  g.perform('sow:sweet_potato_seed')
+  const sown = g.state.farm?.stage
+  check(sown === '芽生え', `sown ${sown}`)
+  if (g.state.farm) g.state.farm.startMin -= 4 * 1440
+  g.advance(1)
+  const ripe = g.state.farm?.stage
+  check(ripe === '収穫期', `ripe ${ripe}`)
+  g.perform('harvest_crop')
+  check(g.count('player', 'sweet_potato') === 2, 'harvest after 4 days')
+  g.give('player', 'wood', 2)
+  near(g, 'cave_mouth')
+  g.perform('enter_cave')
+  g.toggleCampMenu()
+  g.perform('camp_build:camp_fire')
+  check(hasLog(g, 'キャンプ 焚火'), 'dungeon camp fire')
+  g.give('player', 'rope', 1)
+  g.perform('camp_build:camp_naruko')
+  check(live().dungeon?.ambushMul === 0.5, 'naruko lowers ambush')
+  g.companion.traumatized = true
+  g.companion.traumaPoints = 40
+  g.companion.busy = { remainingMin: 10, label: '寝込む', kind: 'care', payload: { category: 'sleep', mode: 'bed' } }
+  g.teleport('companion', g.player.pos.x + 0.2, g.player.pos.z)
+  g.leaveDungeon(true)
+  g.teleport('player', g.companion.pos.x + 0.2, g.companion.pos.z)
+  g.perform('comfort')
+  check(Math.abs(g.companion.traumaPoints - 32) < 0.2, `comfort heals 8 (${g.companion.traumaPoints})`)
 
   const snap = JSON.parse(JSON.stringify(g.snapshot())) as { mode: string; dataFiles: unknown[]; actors: { needs: unknown }[]; brews: unknown[] }
   check(snap.mode === 'field' && snap.dataFiles && snap.actors[0].needs && Array.isArray(snap.brews), 'snapshot is json')

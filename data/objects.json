@@ -83,10 +83,25 @@
       }
     },
     {
+      "id": "grass_tuft",
+      "name": "草むら",
+      "category": "resource",
+      "flavor": "踏むと繊維が採れる草。",
+      "params": {
+        "shape": "bush",
+        "color": "#7fbf6a",
+        "interact": "gather",
+        "yield": [{ "id": "fiber", "n": 2 }],
+        "charges": 4,
+        "regrowMinutes": 25,
+        "gatherMinutes": 0.4
+      }
+    },
+    {
       "id": "farm_plot",
       "name": "畑",
       "category": "farm_placeholder",
-      "flavor": "耕しただけの畝。農業と畜産のシミュレーションはまだ接続していない。",
+      "flavor": "種を蒔ける畝。一つの畑を、コアの時計でまとめて育てる。",
       "params": {
         "shape": "farm",
         "color": "#6b4f2a",

@@ -67,6 +67,13 @@
       "params": { "ref": "supply_stash", "pos": [3, 0, -4], "yaw": 0 }
     },
     {
+      "id": "place_grass",
+      "name": "草むらの位置",
+      "category": "place_object",
+      "flavor": "繊維用の草。",
+      "params": { "ref": "grass_tuft", "pos": [8, 0, 8], "yaw": 0 }
+    },
+    {
       "id": "place_farm",
       "name": "畑の位置",
       "category": "place_object",

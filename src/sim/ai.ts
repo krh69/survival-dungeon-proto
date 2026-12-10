@@ -161,6 +161,7 @@ export function decide(game: Game, actor: Actor) {
     }
     const indoors = game.nearestIndoor(actor.pos)
     const fire = nearest(game.buildingsWith('heat').filter((e) => e.lit), actor.pos)
+    const unlit = nearest(game.buildingsWith('heat').filter((e) => !e.lit), actor.pos)
     const indoorDist = indoors ? dist(actor.pos, indoors) : Infinity
     const fireDist = fire ? dist(actor.pos, fire.pos) : Infinity
     if (indoors && indoorDist <= fireDist) {
@@ -177,6 +178,21 @@ export function decide(game: Game, actor: Actor) {
       actor.aiTargetPos = null
       actor.aiTargetUid = nearFire ? null : fire.uid
       return
+    }
+    if (unlit) {
+      const def = game.content.buildings.get(unlit.defId)
+      const fuel = def && typeof def.params.fuelItem === 'string' ? def.params.fuelItem : ''
+      if (fuel && countOf(actor.inventory, fuel) > 0) {
+        go(game, actor, unlit, `fuel:${unlit.uid}`, '焚火に火をつける')
+        return
+      }
+      if (fuel && game.state.stash.some((s) => s.id === fuel && s.n > 0)) {
+        const stash = nearest(game.objectsByCategory('stash'), actor.pos)
+        if (stash) {
+          go(game, actor, stash, `stash_take:${fuel}`, '焚火の薪を取る')
+          return
+        }
+      }
     }
   }
   const night = isNight(game)
@@ -207,6 +223,14 @@ export function decide(game: Game, actor: Actor) {
       go(game, actor, bed, `care:sleep:idle:${bed.uid}`, '疲れが取れるまで寝る')
       return
     }
+  }
+  if ((actor.traumaPoints ?? 0) > 0 && countOf(actor.inventory, 'berry_wine') > 0) {
+    setGoal(game, actor, 'ベリー酒を飲む')
+    actor.aiAction = null
+    actor.aiTargetUid = null
+    actor.aiTargetPos = null
+    game.performAs(actor, 'eat:berry_wine')
+    return
   }
   if (brewRunning(game) && game.state.brewLoiterMin <= 0) {
     const barrel = nearest(game.buildingsWith('brew'), actor.pos)
@@ -267,7 +291,10 @@ function urgent(game: Game, actor: Actor): boolean {
   if (actor.needs.hunger <= num('eatBelowHunger')) return true
   if (actor.bodyTemp < num('warmBelowTemp') && !game.isIndoors(actor.pos)) {
     const fire = nearest(game.buildingsWith('heat').filter((e) => e.lit), actor.pos)
-    if (game.nearestIndoor(actor.pos) || fire) return true
+    const unlit = nearest(game.buildingsWith('heat').filter((e) => !e.lit), actor.pos)
+    const fuel = unlit ? String(game.content.buildings.get(unlit.defId)?.params.fuelItem ?? '') : ''
+    const canLight = !!fuel && (countOf(actor.inventory, fuel) > 0 || game.state.stash.some((s) => s.id === fuel && s.n > 0))
+    if (game.nearestIndoor(actor.pos) || fire || canLight) return true
   }
   if ((actor.needs.cleanliness ?? 100) <= num('washBelowCleanliness')) return true
   const night = isNight(game)

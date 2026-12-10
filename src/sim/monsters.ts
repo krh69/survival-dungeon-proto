@@ -33,7 +33,10 @@ export function growthFactor(tier: number, statGrowth: number): number {
 export function scaleMonster(content: Content, npc: Rec, tier: number): ScaledMonster {
   const race = content.races.get(String(npc.params.race))
   const rules = content.dungeons[0]
-  const growth = rules ? pNum(rules, 'statGrowth') : 0
+  const floorTune = content.tuning.get('floor')
+  const growth = floorTune && typeof floorTune.params.statGrowth === 'number'
+    ? Number(floorTune.params.statGrowth)
+    : (rules ? pNum(rules, 'statGrowth') : 0)
   const factor = growthFactor(tier, growth)
   const mult = (npc.params.multipliers ?? {}) as Record<string, unknown>
   const scaled: Record<string, number> = {}

@@ -6,15 +6,15 @@
       "id": "power_shot",
       "name": "強射",
       "category": "attack",
-      "flavor": "その攻撃の攻撃力に attackMul を掛ける。",
+      "flavor": "モンスターの最初の技能。attackMul はその攻撃力に掛かる。パーティの技能レベルとは別。",
       "params": { "attackMul": 1.5 }
     },
-    { "id": "one_handed", "name": "片手", "category": "attack", "flavor": "片手の武器の振り。命中の式が読む。", "params": { "attackMul": 1 } },
-    { "id": "two_handed", "name": "両手", "category": "attack", "flavor": "両手の武器の振り。hands が 2 の武器は片手の代わりにこちらを読む。", "params": { "attackMul": 1 } },
-    { "id": "sword", "name": "剣", "category": "attack", "flavor": "刃の扱い。命中とダメージの式が読む。", "params": { "attackMul": 1 } },
-    { "id": "eye_of_mind", "name": "心眼", "category": "attack", "flavor": "隙を見る。命中と回避の式が読む。", "params": { "attackMul": 1 } },
-    { "id": "strategy", "name": "戦略", "category": "attack", "flavor": "受けの読み。防御の式が読む。", "params": { "attackMul": 1 } },
-    { "id": "tactics", "name": "戦術", "category": "attack", "flavor": "打ち合いの呼吸。ダメージと回避の式が読む。", "params": { "attackMul": 1 } },
-    { "id": "craft", "name": "製作", "category": "craft", "flavor": "作業台での製作と調理を終えると経験が入る。戦闘の式は読まない。", "params": { "attackMul": 1 } }
+    { "id": "one_handed", "name": "片手", "category": "trained", "flavor": "命中の式が読む。レベルは命中加算にだけ入る。", "params": {} },
+    { "id": "two_handed", "name": "両手", "category": "trained", "flavor": "hands が 2 のとき、命中の式が片手の代わりに読む。", "params": {} },
+    { "id": "sword", "name": "剣", "category": "trained", "flavor": "命中の式とダメージの式が読む。", "params": {} },
+    { "id": "eye_of_mind", "name": "心眼", "category": "trained", "flavor": "命中・回避・呪文命中の式が読む。攻撃力には掛からない。", "params": {} },
+    { "id": "strategy", "name": "戦略", "category": "trained", "flavor": "防御の式と呪文の式が読む。攻撃力には掛からない。", "params": {} },
+    { "id": "tactics", "name": "戦術", "category": "trained", "flavor": "ダメージの式と回避の式が読む。", "params": {} },
+    { "id": "craft", "name": "製作", "category": "craft", "flavor": "製作か調理を終えると経験が入る。戦闘の式は読まない。", "params": {} }
   ]
 }

@@ -16,16 +16,25 @@
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
         "name": { "type": "string", "minLength": 1 },
-        "category": { "enum": ["attack", "craft"] },
+        "category": { "enum": ["attack", "trained", "craft"] },
         "flavor": { "type": "string", "minLength": 1 },
         "tags": { "type": "array", "items": { "type": "string" } },
-        "params": {
-          "type": "object",
-          "additionalProperties": true,
-          "required": ["attackMul"],
-          "properties": { "attackMul": { "type": "number", "exclusiveMinimum": 0 } }
+        "params": { "type": "object", "additionalProperties": true }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "category": { "const": "attack" } }, "required": ["category"] },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "required": ["attackMul"],
+                "properties": { "attackMul": { "type": "number", "exclusiveMinimum": 0 } }
+              }
+            }
+          }
         }
-      }
+      ]
     }
   }
 }

@@ -24,6 +24,62 @@
       "params": { "stackMax": 20 }
     },
     {
+      "id": "fiber",
+      "name": "繊維",
+      "category": "material",
+      "flavor": "草から採った繊維。縄にする。",
+      "params": { "stackMax": 30 }
+    },
+    {
+      "id": "rope",
+      "name": "縄",
+      "category": "material",
+      "flavor": "繊維を撚った縄。鳴子に使う。",
+      "params": { "stackMax": 20 }
+    },
+    {
+      "id": "coin",
+      "name": "硬貨",
+      "category": "material",
+      "flavor": "集落での支払い。取引の合計が開拓の経験になる。",
+      "params": { "stackMax": 999 }
+    },
+    {
+      "id": "sweet_potato_seed",
+      "name": "サツマイモの種芋",
+      "category": "material",
+      "flavor": "畑に埋める種芋。",
+      "params": { "stackMax": 20 }
+    },
+    {
+      "id": "corn_seed",
+      "name": "トウモロコシの種",
+      "category": "material",
+      "flavor": "畝に蒔く種。",
+      "params": { "stackMax": 20 }
+    },
+    {
+      "id": "buckwheat_seed",
+      "name": "ソバの種",
+      "category": "material",
+      "flavor": "畝に蒔く種。",
+      "params": { "stackMax": 20 }
+    },
+    {
+      "id": "rye_seed",
+      "name": "ライ麦の種",
+      "category": "material",
+      "flavor": "畝に蒔く種。",
+      "params": { "stackMax": 20 }
+    },
+    {
+      "id": "flax_seed",
+      "name": "亜麻の種",
+      "category": "material",
+      "flavor": "畝に蒔く種。",
+      "params": { "stackMax": 20 }
+    },
+    {
       "id": "berry",
       "name": "ベリー",
       "category": "food",
@@ -64,6 +120,41 @@
       "category": "liquid",
       "flavor": "沸かした飲み水。一口で渇きが引く。",
       "params": { "drinkable": true, "sipMl": 200, "use": { "thirst": 28 } }
+    },
+    {
+      "id": "sweet_potato",
+      "name": "サツマイモ",
+      "category": "food",
+      "flavor": "収穫した芋。焼かずに食べられる。",
+      "params": { "stackMax": 20, "traumaHeal": 0, "use": { "hunger": 16 } }
+    },
+    {
+      "id": "corn",
+      "name": "トウモロコシ",
+      "category": "food",
+      "flavor": "収穫した実。",
+      "params": { "stackMax": 20, "traumaHeal": 0, "use": { "hunger": 14 } }
+    },
+    {
+      "id": "buckwheat",
+      "name": "ソバの実",
+      "category": "food",
+      "flavor": "収穫した実。",
+      "params": { "stackMax": 20, "traumaHeal": 0, "use": { "hunger": 12 } }
+    },
+    {
+      "id": "rye",
+      "name": "ライ麦の粒",
+      "category": "food",
+      "flavor": "収穫した粒。",
+      "params": { "stackMax": 20, "traumaHeal": 0, "use": { "hunger": 12 } }
+    },
+    {
+      "id": "flax",
+      "name": "亜麻",
+      "category": "material",
+      "flavor": "収穫した亜麻。繊維の原料。",
+      "params": { "stackMax": 20 }
     },
     {
       "id": "berry_wine",

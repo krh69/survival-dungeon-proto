@@ -71,6 +71,7 @@ function bindInput(game: Game, view: View, overlay: Overlay) {
       if (e.code === 'KeyX') game.perform('combat_defend')
       if (e.code === 'KeyV') game.perform('combat_flee')
       if (e.code === 'KeyE') game.performPrimary()
+      if (e.code === 'KeyB') game.toggleCampMenu()
     } else if (game.state.buildMode && e.code === 'KeyQ') {
       game.cycleBuildRotation()
     } else if (game.state.buildMode && e.code === 'KeyX') {

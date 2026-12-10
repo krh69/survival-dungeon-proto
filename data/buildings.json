@@ -40,7 +40,8 @@
         "occupies": "cell",
         "shape": "bed",
         "color": "#6d4a6a",
-        "functions": ["sleep"]
+        "functions": ["sleep"],
+        "tier": 1
       }
     },
     {
@@ -57,7 +58,8 @@
         "heatBonus": 12,
         "heatRange": 4,
         "fuelItem": "wood",
-        "fuelMinutesPerItem": 45
+        "fuelMinutesPerItem": 45,
+        "tier": 1
       }
     },
     {
@@ -70,7 +72,9 @@
         "occupies": "cell",
         "shape": "toilet",
         "color": "#7f9ea3",
-        "functions": ["relief_bladder"]
+        "functions": ["relief_bladder"],
+        "tier": 1,
+        "cleanlinessLoss": 12
       }
     },
     {
@@ -83,7 +87,9 @@
         "occupies": "cell",
         "shape": "toilet",
         "color": "#6e7f55",
-        "functions": ["relief_bowels"]
+        "functions": ["relief_bowels"],
+        "tier": 1,
+        "cleanlinessLoss": 12
       }
     },
     {
@@ -141,7 +147,22 @@
         "occupies": "cell",
         "shape": "workbench",
         "color": "#8d6a43",
-        "functions": ["craft"]
+        "functions": ["craft"],
+        "tier": 1
+      }
+    },
+    {
+      "id": "bath",
+      "name": "浴場",
+      "category": "station",
+      "flavor": "湯を張った槽。水浴びよりトラウマが戻りやすい。等級1では水辺と同じ。",
+      "params": {
+        "cost": [{ "id": "wood", "n": 2 }, { "id": "stone", "n": 1 }],
+        "occupies": "cell",
+        "shape": "toilet",
+        "color": "#6aa8b5",
+        "functions": ["wash"],
+        "tier": 1
       }
     }
   ]

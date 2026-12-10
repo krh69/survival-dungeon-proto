@@ -15,6 +15,7 @@ import {
   readStats,
   readTraits,
   settleBattleXp,
+  spellPower,
   unequipSlot,
   EQUIP_SLOTS,
   SLOT_LABEL,
@@ -33,6 +34,7 @@ import {
   applyOverflow,
   applyUse,
   healTraumaItem,
+  reduceTrauma,
   changeNeed,
   collapseReason,
   driftActor,
@@ -82,7 +84,7 @@ export class Game {
       this.log('system', `${rec.name}: enabled=${enabled}（${enabled ? 'フラグのみ。シミュレーション未接続' : 'プレースホルダ'}）${pStr(rec, 'note')}`)
     }
     const farm = this.state.entities.find((e) => e.category === 'farm_placeholder')
-    if (farm) this.log('system', `${farm.name}は表示のみ（農業未シミュレーション）`)
+    if (farm) this.log('system', `${farm.name}は種を蒔ける（成長はコアの時計）`)
     for (const c of this.companions) decide(this, c)
   }
 
@@ -169,6 +171,7 @@ export class Game {
     }
     this.tickEntities(dmins)
     tickBrew(this, dmins)
+    this.tickFarm()
     this.tickNpcMove(dmins)
     if (this.state.mode === 'field') {
       for (const actor of this.state.actors) this.noteShelter(actor)
@@ -277,6 +280,13 @@ export class Game {
       this.setSelectedBuilding(id)
       this.log('action', `${this.content.buildings.get(id)?.name ?? id}を選択`)
     } else if (head === 'toggle_build') this.toggleBuild()
+    else if (head === 'comfort') this.comfortCompanion()
+    else if (head === 'camp_build') this.buildCamp(parts[1] ?? '')
+    else if (head === 'sow') this.sowCrop(parts[1] ?? '')
+    else if (head === 'harvest_crop') this.harvestCrop()
+    else if (head === 'open_world_map') this.openWorldMap()
+    else if (head === 'travel') this.travelZone(parts[1] ?? '')
+    else if (head === 'trade') this.trade(parts[1] ?? '', parts[2] ?? '')
     else this.log('system', `未知の操作 ${id}`)
   }
 
@@ -350,6 +360,34 @@ export class Game {
     if (this.canDrink(actor)) actions.push({ id: 'drink', label: '清水を飲む', enabled: true })
     actions.push({ id: 'care:relief:open', label: this.careName('relief', 'open'), enabled: true })
     actions.push({ id: 'care:sleep:nap', label: this.careName('sleep', 'nap'), enabled: true })
+    const mate = this.companion
+    const mateBed = mate && !mate.abducted && mate.busy?.kind === 'care' && mate.busy.payload.category === 'sleep'
+    if (mateBed && dist(actor.pos, mate.pos) <= this.inventoryDetectRange()) actions.push({ id: 'comfort', label: '慰める', enabled: true })
+    const plot = this.state.entities.find((e) => e.category === 'farm_placeholder')
+    if (plot && this.near(actor, plot.pos)) {
+      if (!this.state.farm) {
+        for (const crop of this.content.crops.values()) {
+          const seed = String(crop.params.seed ?? '')
+          if (seed && this.count('player', seed) > 0) actions.push({ id: `sow:${seed}`, label: `${crop.name}を蒔く`, enabled: true })
+        }
+      } else if ((this.state.timeMin - this.state.farm.startMin) / 1440 >= pNum(this.content.crops.get(this.state.farm.cropId)!, 'days')) {
+        actions.push({ id: 'harvest_crop', label: '収穫', enabled: true })
+      }
+    }
+    const limit = pNum(tuningRec(this.content, 'field'), 'worldClamp')
+    if (Math.abs(actor.pos.x) >= limit - 1 || Math.abs(actor.pos.z) >= limit - 1 || this.state.worldOpen) {
+      actions.push({ id: 'open_world_map', label: '世界地図', enabled: true })
+    }
+    if (this.state.worldOpen && !this.state.worldZone) {
+      for (const zone of this.content.zones.values()) actions.push({ id: `travel:${zone.id}`, label: zone.name, enabled: true })
+    }
+    if (this.state.worldZone) {
+      const zone = this.content.zones.get(this.state.worldZone)
+      const buys = (zone?.params.buys ?? []) as { id?: string }[]
+      const sells = (zone?.params.sells ?? []) as { id?: string }[]
+      for (const row of buys) if (row.id) actions.push({ id: `trade:sell:${row.id}`, label: `${this.itemName(row.id)}を売る`, enabled: true })
+      for (const row of sells) if (row.id) actions.push({ id: `trade:buy:${row.id}`, label: `${this.itemName(row.id)}を買う`, enabled: true })
+    }
     if (this.state.buildMode) {
       for (const b of this.content.buildings.values()) {
         const mark = b.id === this.state.selectedBuilding ? '●' : ''
@@ -370,6 +408,31 @@ export class Game {
   toggleBuild() {
     this.state.buildMode = !this.state.buildMode
     this.log('action', this.state.buildMode ? '建築モード' : '建築モード終了')
+  }
+
+  private afterCare(actor: Actor, care: Rec, stationUid: string) {
+    const station = stationUid ? this.findEntity(stationUid) : undefined
+    const def = station ? this.content.buildings.get(station.defId) : undefined
+    const tier = typeof def?.params.tier === 'number' ? def.params.tier : 1
+    const fac = this.content.tuning.get('facility')
+    if (care.category === 'relief' && def && fac) {
+      const loss = typeof def.params.cleanlinessLoss === 'number' ? def.params.cleanlinessLoss : 0
+      if (loss > 0 && tier < pNum(fac, 'cleanTier')) {
+        changeNeed(this, actor, 'cleanliness', -loss, 'add', `${def.name}の等級${tier}`)
+        this.log('need', `${actor.name}は手を洗えず汚れた`)
+      }
+    }
+    if (care.category === 'wash' && care.params.mode === 'full' && def && station && fac && this.functionsOf(station).includes('wash')) {
+      const base = typeof care.params.traumaHeal === 'number' ? care.params.traumaHeal : 0
+      const extra = base * Math.max(0, tier - 1) * pNum(fac, 'bathTraumaStep')
+      if (extra > 0) reduceTrauma(this, actor, extra, `${def.name}等級${tier}`)
+    }
+  }
+
+  toggleCampMenu() {
+    if (this.state.mode !== 'dungeon' || this.state.combat) return
+    this.state.campMenu = !this.state.campMenu
+    this.log('action', this.state.campMenu ? 'キャンプ設営' : 'キャンプ設営を閉じた')
   }
 
   setBuildEdge(edge: DirName) {
@@ -846,6 +909,8 @@ export class Game {
         traumatized: actor.traumatized,
         abducted: actor.abducted,
         trauma: this.traumaView(actor),
+        mp: actor.mp,
+        maxMp: actor.maxMp,
         moveMul: round(actor.moveMul),
         detectionMul: round(actor.detectionMul),
       }
@@ -912,6 +977,9 @@ export class Game {
       },
       livestock: this.content.livestock.map((r) => ({ id: r.id, enabled: r.params.enabled, note: r.params.note })),
       brews: brewViews(this),
+      tradeExp: this.state.tradeExp,
+      settlementLevel: this.state.settlementLevel,
+      farm: this.state.farm ? { ...this.state.farm, name: this.content.crops.get(this.state.farm.cropId)?.name ?? '' } : null,
       dataFiles: this.content.files.map((f) => ({ ...f })),
       catalog: catalog(this.content),
       log: this.state.log.map((l) => ({ ...l })),
@@ -992,6 +1060,12 @@ export class Game {
       uidSerial: 1,
       brews: [],
       brewLoiterMin: pNum(tuningRec(this.content, 'brew'), 'loiterIntervalMin'),
+      campMenu: false,
+      tradeExp: 0,
+      settlementLevel: 0,
+      worldOpen: false,
+      worldZone: '',
+      farm: null,
     }
   }
 
@@ -1038,6 +1112,8 @@ export class Game {
       attackCd: 0,
       moveMul: 1,
       detectionMul: 1,
+      mp: typeof chara.params.mp === 'number' ? chara.params.mp : 0,
+      maxMp: typeof chara.params.mp === 'number' ? chara.params.mp : 0,
     }
     applyHpBonus(actor, derivedStats(this, actor).hpBonus)
     return actor
@@ -1462,6 +1538,16 @@ export class Game {
     if (!this.functionsOf(station).includes(String(recipe.params.stationFunction))) return this.fail('この設備ではできない')
     if (!this.near(actor, station.pos)) return this.fail(`${station.name}から遠い`)
     if (recipe.params.requireLit === true && !station.lit) return this.fail('火がついていない')
+    const need = recipe.params.requiresSkill as { id?: string; level?: number } | undefined
+    if (need && typeof need.id === 'string' && typeof need.level === 'number') {
+      const have = actor.skills[need.id]?.level ?? 1
+      if (have < need.level) return this.fail(`${this.content.skills.get(need.id)?.name ?? need.id}がレベル${need.level}未満`)
+    }
+    const needTier = recipe.params.requiresFacilityTier
+    const stationTier = typeof this.content.buildings.get(station.defId)?.params.tier === 'number'
+      ? Number(this.content.buildings.get(station.defId)?.params.tier)
+      : 1
+    if (typeof needTier === 'number' && stationTier < needTier) return this.fail(`設備の等級が${needTier}未満`)
     if (recipe.category === 'cook' || recipe.category === 'craft') {
       for (const s of stacks(recipe, 'input')) {
         if (countOf(actor.inventory, s.id) < s.n) return this.fail(`${recipe.name}の材料が足りない`)
@@ -1505,7 +1591,7 @@ export class Game {
     if (!removeItems(actor.inventory, itemId, 1)) return this.fail(`${rec.name}を持っていない`)
     applyUse(this, actor, pObj(rec, 'use'), rec.name)
     healTraumaItem(this, actor, rec)
-    this.log('action', `${actor.name}は${rec.name}を食べた`)
+    this.log('action', rec.id === 'berry_wine' ? `${actor.name}は${rec.name}を飲んだ` : `${actor.name}は${rec.name}を食べた`)
   }
 
   private drink(actor: Actor) {
@@ -1622,6 +1708,7 @@ export class Game {
       this.log('combat', `${this.player.name}は防御態勢`)
       this.afterPlayerCombatAction(true)
     } else if (id === 'combat_flee') this.dungeonFlee()
+    else if (parts[0] === 'combat_cast') this.castSpell(parts[1] ?? 'ember')
     else if (parts[0] === 'combat_item' && parts[1] === 'eat') {
       this.eat(this.player, parts[2] ?? '')
       if (this.state.combat) this.afterPlayerCombatAction(true)
@@ -1636,7 +1723,9 @@ export class Game {
     if (!d) return []
     const actions: Action[] = []
     if (this.state.combat) {
-      actions.push({ id: 'combat_fight', label: '戦う', enabled: true, primary: true })
+      actions.push({ id: 'combat_fight', label: '戦う:武器', enabled: true, primary: true })
+      const caster = this.companions.find((c) => c.inParty && (c.magic.ember || this.content.charas.get(c.charaId)?.params.magic))
+      if (caster && caster.mp > 0) actions.push({ id: 'combat_cast:ember', label: '戦う:魔法 火種', enabled: true })
       actions.push({ id: 'combat_defend', label: '防御', enabled: true })
       actions.push({ id: 'combat_flee', label: '逃げる', enabled: true })
     } else {
@@ -1645,6 +1734,9 @@ export class Game {
       actions.push({ id: 'dungeon_right', label: '右を向く', enabled: true })
       actions.push({ id: 'dungeon_back', label: '後退', enabled: true })
       actions.push({ id: 'dungeon_camp', label: '休憩（奇襲あり）', enabled: true })
+      if (this.state.campMenu) {
+        for (const camp of this.content.camps.values()) actions.push({ id: `camp_build:${camp.id}`, label: `キャンプ:${camp.name}`, enabled: true })
+      }
       if (d.cells[d.y][d.x].start) actions.push({ id: 'dungeon_up', label: d.floor <= 1 ? '上の階段（地上）' : '上の階段', enabled: true })
       if (d.cells[d.y][d.x].stairs) actions.push({ id: 'dungeon_down', label: '下の階段', enabled: true })
     }
@@ -1746,6 +1838,7 @@ export class Game {
       displayHeight: 256,
       tier: d.tier,
       uses: {},
+      formation: { front: [], back: [] },
     }
     d.phase = 'combat'
     this.bindPortrait(this.state.combat)
@@ -1795,6 +1888,7 @@ export class Game {
       displayHeight: 256,
       tier: d.tier,
       uses: {},
+      formation: { front: [], back: [] },
     }
     d.phase = 'combat'
     this.bindPortrait(this.state.combat)
@@ -1817,6 +1911,19 @@ export class Game {
     combat.displayScale = 1
     combat.displayWidth = combat.boxWidth
     combat.displayHeight = combat.boxHeight
+    this.noteFormation(combat)
+  }
+
+  private noteFormation(combat: CombatState) {
+    const tune = this.content.tuning.get('encounter')
+    if (!tune) return
+    const tier = Math.max(1, combat.tier)
+    const pivot = pNum(tune, 'powerPerTier') * tier
+    const ratio = combat.enemyAttack / Math.max(1, pivot)
+    const raw = pNum(tune, 'groupNumerator') / Math.max(pNum(tune, 'minRatio'), ratio)
+    const count = Math.max(pNum(tune, 'groupMin'), Math.min(pNum(tune, 'groupMax'), Math.round(raw)))
+    combat.formation = { front: [{ id: combat.enemyId, name: combat.enemyName, count }], back: [] }
+    this.log('combat', `隊列 前衛 ${combat.enemyName}x${count}（枠 前${pNum(tune, 'frontGroups')} 後${pNum(tune, 'backGroups')}）`)
   }
 
   notePortraitScale(viewW: number, viewH: number) {
@@ -1901,7 +2008,9 @@ export class Game {
     const party = [this.player, ...this.companions.filter((c) => c.inParty)]
     for (const actor of party) changeNeed(this, actor, 'fatigue', delta, 'add', '休憩')
     const roll = this.rng.nextRoll()
-    const chance = pNum(floor, 'ambushChance')
+    let chance = pNum(floor, 'ambushChance')
+    const dungeon = this.state.dungeon
+    if (dungeon && dungeon.ambushUntil > this.state.timeMin) chance *= dungeon.ambushMul
     const forced = this.state.forceAmbush
     this.state.forceAmbush = false
     this.log('combat', forced ? `強制奇襲（ロール ${roll.toFixed(2)}）` : `奇襲ロール ${roll.toFixed(2)} / 閾値 ${chance.toFixed(2)}`)
@@ -1987,6 +2096,8 @@ export class Game {
       prevY: y,
       phase: 'explore',
       rescue,
+      ambushMul: 1,
+      ambushUntil: 0,
     }
     this.log('combat', `${rolled.floor}階 ティア${rolled.tier}（階${rolled.floor} 揺れ${rolled.jitter >= 0 ? '+' : ''}${rolled.jitter}） 地形:${rolled.landscapeName}`)
     const lines = rolled.eligible.map((m) => `${m.name} HP${m.hp} 攻${m.attack} 防${m.defense} 命中${m.hitBonus}`)
@@ -2206,6 +2317,7 @@ export class Game {
       const care = findCare(this.content, busy.payload.category ?? '', busy.payload.mode ?? '')
       if (!care) return
       applyCare(this, actor, care)
+      this.afterCare(actor, care, busy.payload.stationUid ?? '')
       if (care.params.mode === 'bed') this.stabilize(actor)
       this.log('action', `${actor.name}は${care.name}を終えた`)
       this.checkCollapse(actor, 'care')
@@ -2293,6 +2405,160 @@ export class Game {
 
   private careName(category: string, mode: string): string {
     return findCare(this.content, category, mode)?.name ?? mode
+  }
+
+  private castSpell(magicId: string) {
+    const combat = this.state.combat
+    const magic = this.content.magics.get(magicId)
+    const caster = this.companions.find((c) => c.inParty && c.magic[magicId]) ?? (this.player.magic[magicId] ? this.player : undefined)
+    if (!combat || !magic || !caster) return this.fail('唱えられない')
+    const cost = typeof magic.params.mpCost === 'number' ? magic.params.mpCost : 0
+    if (caster.mp < cost) return this.fail('精神力が足りない')
+    caster.mp -= cost
+    const spell = spellPower(this, caster, pNum(magic, 'power'), beginAction(combat))
+    const result = strike(this, {
+      name: caster.name,
+      attack: Math.max(1, Math.round(spell.power)),
+      hitBonus: spell.hitBonus,
+      via: magic.name,
+    }, { name: combat.enemyName, defense: combat.enemyDefense })
+    combat.enemyHp -= result.damage
+    this.log('combat', `${caster.name}は${magic.name}を放った 精神力${Math.floor(caster.mp)}`)
+    if (result.damage > 0) this.revealEnemy()
+    this.afterPlayerCombatAction(false)
+  }
+
+  private comfortCompanion() {
+    const mate = this.companion
+    if (!mate || mate.abducted) return this.fail('仲間がいない')
+    if (dist(this.player.pos, mate.pos) > this.inventoryDetectRange()) return this.fail('仲間が遠い')
+    const sleeping = mate.busy?.kind === 'care' && mate.busy.payload.category === 'sleep' && (mate.busy.payload.mode === 'bed' || mate.busy.payload.mode === 'rest')
+    if (!sleeping) return this.fail('ベッドで寝ていない')
+    const amount = pNum(tuningRec(this.content, 'trauma'), 'comfortTrauma')
+    this.log('action', `${this.player.name}は${mate.name}を慰めた`)
+    reduceTrauma(this, mate, amount, '慰め')
+  }
+
+  private buildCamp(id: string) {
+    if (this.state.mode !== 'dungeon' || this.state.combat) return this.fail('今は設営できない')
+    const camp = this.content.camps.get(id)
+    if (!camp) return this.fail('設営できない')
+    for (const cost of stacks(camp, 'cost')) {
+      if (this.count('player', cost.id) < cost.n) return this.fail(`${this.itemName(cost.id)}が足りない`)
+    }
+    for (const cost of stacks(camp, 'cost')) removeItems(this.player.inventory, cost.id, cost.n)
+    if (typeof camp.params.bodyTempAdd === 'number') {
+      for (const actor of [this.player, ...this.companions.filter((c) => c.inParty)]) actor.bodyTemp += camp.params.bodyTempAdd
+    }
+    if (typeof camp.params.fatigueAdd === 'number') {
+      for (const actor of [this.player, ...this.companions.filter((c) => c.inParty)]) changeNeed(this, actor, 'fatigue', camp.params.fatigueAdd, 'add', camp.name)
+    }
+    if (camp.category === 'relief') {
+      changeNeed(this, this.player, 'bladder', 0, 'set', camp.name)
+      changeNeed(this, this.player, 'bowels', 0, 'set', camp.name)
+    }
+    if (camp.category === 'alarm' && this.state.dungeon) {
+      const mins = typeof camp.params.minutes === 'number' ? camp.params.minutes : 180
+      this.state.dungeon.ambushMul = typeof camp.params.ambushMul === 'number' ? camp.params.ambushMul : 0.5
+      this.state.dungeon.ambushUntil = this.state.timeMin + mins
+    }
+    this.log('action', `キャンプ ${camp.name}`)
+  }
+
+  private sowCrop(seedId: string) {
+    const crop = [...this.content.crops.values()].find((c) => c.params.seed === seedId)
+    const plot = this.state.entities.find((e) => e.category === 'farm_placeholder')
+    if (!crop || !plot) return this.fail('蒔けない')
+    if (!this.near(this.player, plot.pos)) return this.fail('畑が遠い')
+    if (this.state.farm) return this.fail('すでに育っている')
+    if (!removeItems(this.player.inventory, seedId, 1)) return this.fail('種がない')
+    const stage = this.cropStage(crop, 0)
+    this.state.farm = { cropId: crop.id, startMin: this.state.timeMin, stage }
+    this.log('action', `${crop.name}を蒔いた（${stage}）`)
+  }
+
+  private harvestCrop() {
+    const farm = this.state.farm
+    const crop = farm ? this.content.crops.get(farm.cropId) : undefined
+    const plot = this.state.entities.find((e) => e.category === 'farm_placeholder')
+    if (!farm || !crop || !plot) return this.fail('収穫できるものがない')
+    if (!this.near(this.player, plot.pos)) return this.fail('畑が遠い')
+    const days = (this.state.timeMin - farm.startMin) / 1440
+    if (days + 1e-6 < pNum(crop, 'days')) return this.fail('まだ早い')
+    const out = crop.params.yield as { id?: string; n?: number }
+    const id = String(out.id ?? '')
+    const n = typeof out.n === 'number' ? out.n : 1
+    const added = addItems(this.player.inventory, id, n, stackMaxOf(this.content, id))
+    this.state.farm = null
+    this.log('action', `${crop.name}を収穫 ${this.itemName(id)}x${added}`)
+  }
+
+  private tickFarm() {
+    const farm = this.state.farm
+    const crop = farm ? this.content.crops.get(farm.cropId) : undefined
+    if (!farm || !crop) return
+    const days = (this.state.timeMin - farm.startMin) / 1440
+    const stage = this.cropStage(crop, days)
+    if (stage === farm.stage) return
+    farm.stage = stage
+    const image = this.cropImage(crop, days)
+    this.log('action', `${crop.name}は${stage}（${image}）`)
+  }
+
+  private cropStage(crop: Rec, days: number): string {
+    const stages = Array.isArray(crop.params.stages) ? crop.params.stages as { name?: string; untilDay?: number }[] : []
+    let name = stages[0]?.name ?? '芽生え'
+    for (const stage of stages) {
+      if (typeof stage.untilDay === 'number' && days <= stage.untilDay) return stage.name ?? name
+      if (stage.name) name = stage.name
+    }
+    return name
+  }
+
+  private cropImage(crop: Rec, days: number): string {
+    const stages = Array.isArray(crop.params.stages) ? crop.params.stages as { image?: string; untilDay?: number }[] : []
+    let image = stages[0]?.image ?? ''
+    for (const stage of stages) {
+      if (typeof stage.image === 'string') image = stage.image
+      if (typeof stage.untilDay === 'number' && days <= stage.untilDay) return stage.image ?? image
+    }
+    return image
+  }
+
+  private openWorldMap() {
+    this.state.worldOpen = true
+    this.state.worldZone = ''
+    this.log('action', '世界地図を開いた')
+  }
+
+  private travelZone(id: string) {
+    const zone = this.content.zones.get(id)
+    if (!zone) return this.fail('その場所はない')
+    this.state.worldZone = id
+    this.log('action', `${zone.name}へ移動した`)
+  }
+
+  private trade(dir: string, itemId: string) {
+    const zone = this.content.zones.get(this.state.worldZone)
+    if (!zone) return this.fail('集落にいない')
+    const list = (dir === 'sell' ? zone.params.buys : zone.params.sells) as { id?: string; price?: number }[] | undefined
+    const offer = (list ?? []).find((row) => row.id === itemId)
+    if (!offer || typeof offer.price !== 'number') return this.fail('取引できない')
+    if (dir === 'sell') {
+      if (!removeItems(this.player.inventory, itemId, 1)) return this.fail(`${this.itemName(itemId)}がない`)
+      addItems(this.player.inventory, 'coin', offer.price, stackMaxOf(this.content, 'coin'))
+    } else {
+      if (!removeItems(this.player.inventory, 'coin', offer.price)) return this.fail('硬貨が足りない')
+      addItems(this.player.inventory, itemId, 1, stackMaxOf(this.content, itemId))
+    }
+    this.state.tradeExp += offer.price
+    const per = 100
+    const level = Math.floor(this.state.tradeExp / per)
+    if (level > this.state.settlementLevel) {
+      this.state.settlementLevel = level
+      this.log('action', `開拓経験 ${this.state.tradeExp} で拠点レベル${level}`)
+    }
+    this.log('action', `${dir === 'sell' ? '売却' : '購入'} ${this.itemName(itemId)} 価格${offer.price} 累計${this.state.tradeExp}`)
   }
 
   private fail(msg: string): false {

@@ -90,6 +90,9 @@ export function buildContent(raws: RawFile[], schemas: RawFile[]): Content {
   const places: Rec[] = []
   const care: Rec[] = []
   const livestock: Rec[] = []
+  const camps = new Map<string, Rec>()
+  const crops = new Map<string, Rec>()
+  const zones = new Map<string, Rec>()
   const tuning = new Map<string, Rec>()
   let worldMeta = { size: 40, grid: 2 }
   let sizeMeta = { referenceWidth: 1280, referenceHeight: 720 }
@@ -119,6 +122,9 @@ export function buildContent(raws: RawFile[], schemas: RawFile[]): Content {
     'balance.json': 'tuning',
     'care.json': 'care',
     'livestock.json': 'livestock',
+    'camp.json': camps,
+    'crops.json': crops,
+    'worldmap.json': zones,
   }
 
   for (const raw of raws) {
@@ -193,6 +199,9 @@ export function buildContent(raws: RawFile[], schemas: RawFile[]): Content {
     tuning,
     care,
     livestock,
+    camps,
+    crops,
+    zones,
     imageWarnings: [],
   }
 

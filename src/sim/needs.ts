@@ -89,7 +89,12 @@ export function perceivedTemp(game: Game, actor: Actor): number {
     if (!Array.isArray(fns) || !fns.includes('heat')) continue
     const dx = actor.pos.x - e.pos.x
     const dz = actor.pos.z - e.pos.z
-    if (Math.hypot(dx, dz) <= pNum(b, 'heatRange')) bonus = Math.max(bonus, pNum(b, 'heatBonus'))
+    if (Math.hypot(dx, dz) <= pNum(b, 'heatRange')) {
+      const tier = typeof b.params.tier === 'number' ? b.params.tier : 1
+      const step = game.content.tuning.get('facility')
+      const mul = 1 + Math.max(0, tier - 1) * (step ? pNum(step, 'heatTierStep') : 0)
+      bonus = Math.max(bonus, pNum(b, 'heatBonus') * mul)
+    }
   }
   let cold = 0
   for (const slot of ['shield', 'head', 'body', 'arms', 'legs', 'feet', 'accessory1', 'accessory2', 'underwear'] as const) {
@@ -259,7 +264,18 @@ function applySleepTrauma(game: Game, actor: Actor, dmins: number) {
   const bed = mode === 'bed' || mode === 'idle' || mode === 'rest'
   const ground = mode === 'nap' || mode === 'ground'
   if (!bed && !ground) return
-  const rate = pNum(tune, bed ? 'bedPerHour' : 'groundPerHour')
+  let rate = pNum(tune, bed ? 'bedPerHour' : 'groundPerHour')
+  if (bed) {
+    const station = game.findEntity(busy.payload.stationUid ?? '')
+    const def = station ? game.content.buildings.get(station.defId) : undefined
+    const tier = typeof def?.params.tier === 'number' ? def.params.tier : 1
+    const fac = game.content.tuning.get('facility')
+    if (fac) {
+      rate *= 1 + Math.max(0, tier - 1) * pNum(fac, 'bedTraumaStep')
+      const hpRate = pNum(fac, 'bedHpPerHour') * (1 + Math.max(0, tier - 1) * pNum(fac, 'bedTraumaStep'))
+      if (actor.hp < actor.maxHp && hpRate > 0) actor.hp = Math.min(actor.maxHp, actor.hp + (hpRate * dmins) / 60)
+    }
+  }
   reduceTrauma(game, actor, (rate * dmins) / 60, bed ? 'ベッドで眠る' : '地面で横になる')
 }
 

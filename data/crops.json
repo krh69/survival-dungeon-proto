@@ -1,0 +1,11 @@
+{
+  "format": "crop",
+  "formatVersion": 1,
+  "records": [
+    { "id": "sweet_potato", "name": "サツマイモ", "category": "crop", "flavor": "畝に埋める芋。", "params": { "days": 4, "seed": "sweet_potato_seed", "yield": { "id": "sweet_potato", "n": 2 }, "stages": [ { "id": "sprout", "name": "芽生え", "untilDay": 1, "image": "/data/img/crops/sweet_potato_sprout.png" }, { "id": "grow", "name": "成長", "untilDay": 3, "image": "/data/img/crops/sweet_potato_grow.png" }, { "id": "ripe", "name": "収穫期", "untilDay": 4, "image": "/data/img/crops/sweet_potato_ripe.png" } ] } },
+    { "id": "corn", "name": "トウモロコシ", "category": "crop", "flavor": "高い茎になる穀物。", "params": { "days": 4, "seed": "corn_seed", "yield": { "id": "corn", "n": 2 }, "stages": [ { "id": "sprout", "name": "芽生え", "untilDay": 1, "image": "/data/img/crops/corn_sprout.png" }, { "id": "grow", "name": "成長", "untilDay": 3, "image": "/data/img/crops/corn_grow.png" }, { "id": "ripe", "name": "収穫期", "untilDay": 4, "image": "/data/img/crops/corn_ripe.png" } ] } },
+    { "id": "buckwheat", "name": "ソバ", "category": "crop", "flavor": "短い周期の穀物。", "params": { "days": 4, "seed": "buckwheat_seed", "yield": { "id": "buckwheat", "n": 2 }, "stages": [ { "id": "sprout", "name": "芽生え", "untilDay": 1, "image": "/data/img/crops/buckwheat_sprout.png" }, { "id": "grow", "name": "成長", "untilDay": 3, "image": "/data/img/crops/buckwheat_grow.png" }, { "id": "ripe", "name": "収穫期", "untilDay": 4, "image": "/data/img/crops/buckwheat_ripe.png" } ] } },
+    { "id": "rye", "name": "ライ麦", "category": "crop", "flavor": "寒さに強い麦。", "params": { "days": 4, "seed": "rye_seed", "yield": { "id": "rye", "n": 2 }, "stages": [ { "id": "sprout", "name": "芽生え", "untilDay": 1, "image": "/data/img/crops/rye_sprout.png" }, { "id": "grow", "name": "成長", "untilDay": 3, "image": "/data/img/crops/rye_grow.png" }, { "id": "ripe", "name": "収穫期", "untilDay": 4, "image": "/data/img/crops/rye_ripe.png" } ] } },
+    { "id": "flax", "name": "亜麻", "category": "crop", "flavor": "繊維を取る草。", "params": { "days": 4, "seed": "flax_seed", "yield": { "id": "flax", "n": 2 }, "stages": [ { "id": "sprout", "name": "芽生え", "untilDay": 1, "image": "/data/img/crops/flax_sprout.png" }, { "id": "grow", "name": "成長", "untilDay": 3, "image": "/data/img/crops/flax_grow.png" }, { "id": "ripe", "name": "収穫期", "untilDay": 4, "image": "/data/img/crops/flax_ripe.png" } ] } }
+  ]
+}

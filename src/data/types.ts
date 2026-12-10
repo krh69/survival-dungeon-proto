@@ -49,6 +49,9 @@ export interface Content {
   tuning: Map<string, Rec>
   care: Rec[]
   livestock: Rec[]
+  camps: Map<string, Rec>
+  crops: Map<string, Rec>
+  zones: Map<string, Rec>
   imageWarnings: string[]
 }
 

@@ -275,13 +275,18 @@ export class View {
       const viewH = Math.max(1, this.canvas.clientHeight * 0.7)
       game.notePortraitScale(Math.max(1, this.canvas.clientWidth * 0.7), viewH)
       const scale = game.state.combat.displayScale || 1
+      const anchor = game.content.dungeons[0]?.params.portraitAnchorY
+      const spriteY = typeof anchor === 'number' ? anchor : 1.15
+      const land = game.content.landscapes.get(d.landscapeId)
+      if (typeof land?.params.wallColor === 'string') WALL.color.set(land.params.wallColor)
+      if (typeof land?.params.groundColor === 'string') FLOOR.color.set(land.params.groundColor)
       const ex = cx + step.x * 1.3
       const ez = cz + step.z * 1.3
       this.dungeonRoot.add(imageLabel(
         game.state.combat.enemyImage,
         game.state.combat.enemyName,
         ex,
-        0.15,
+        spriteY,
         ez,
         boxW * scale,
         boxH * scale,
@@ -321,7 +326,7 @@ function imageLabel(src: string, text: string, x: number, y: number, z: number, 
   div.style.display = 'flex'
   div.style.flexDirection = 'column'
   div.style.alignItems = 'center'
-  div.style.justifyContent = 'flex-end'
+  div.style.justifyContent = 'center'
   div.style.textAlign = 'center'
   const img = document.createElement('img')
   img.src = src

@@ -109,16 +109,6 @@ export function derivedStats(game: Game, actor: Actor): DerivedStats {
   }
 }
 
-/** Level 1 keeps the record's attackMul. Later levels scale it. */
-export function skillAttackFactor(level: number, attackMul: number, perLevel: number): number {
-  return attackMul * (1 + Math.max(0, level - 1) * perLevel)
-}
-
-/** Level 1 keeps the record's power. Later levels scale it. */
-export function skillPower(level: number, power: number, perLevel: number): number {
-  return power * (1 + Math.max(0, level - 1) * perLevel)
-}
-
 export interface ActionRead {
   combat: CombatState | null
   seen: Set<string>

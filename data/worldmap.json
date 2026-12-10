@@ -1,0 +1,36 @@
+{
+  "format": "worldmap",
+  "formatVersion": 1,
+  "records": [
+    {
+      "id": "slums",
+      "name": "スラム",
+      "category": "settlement",
+      "flavor": "人が残った崩れかけの街区。",
+      "params": {
+        "buys": [{ "id": "hide", "price": 8 }, { "id": "berry_wine", "price": 20 }],
+        "sells": [{ "id": "coin", "price": 1 }]
+      }
+    },
+    {
+      "id": "community",
+      "name": "崩壊後の共同体",
+      "category": "settlement",
+      "flavor": "畑と柵のある集まり。",
+      "params": {
+        "buys": [{ "id": "wood", "price": 4 }, { "id": "sweet_potato", "price": 12 }],
+        "sells": [{ "id": "sweet_potato_seed", "price": 6 }]
+      }
+    },
+    {
+      "id": "former_japan",
+      "name": "かつての日本",
+      "category": "settlement",
+      "flavor": "看板の残る元の街。",
+      "params": {
+        "buys": [{ "id": "rope", "price": 10 }],
+        "sells": [{ "id": "fiber", "price": 3 }]
+      }
+    }
+  ]
+}

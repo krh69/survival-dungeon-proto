@@ -74,6 +74,8 @@ export interface Actor {
   attackCd: number
   moveMul: number
   detectionMul: number
+  mp: number
+  maxMp: number
 }
 
 export interface Entity {
@@ -145,6 +147,8 @@ export interface DungeonState {
   prevY: number
   phase: 'explore' | 'combat'
   rescue: { x: number; y: number; id: string; name: string; mark: string; done: boolean } | null
+  ambushMul: number
+  ambushUntil: number
 }
 
 export interface CombatState {
@@ -175,6 +179,7 @@ export interface CombatState {
   displayHeight: number
   tier: number
   uses: Record<string, number>
+  formation: { front: { id: string; name: string; count: number }[]; back: { id: string; name: string; count: number }[] }
 }
 
 export interface BrewState {
@@ -216,6 +221,12 @@ export interface GameState {
   uidSerial: number
   brews: BrewState[]
   brewLoiterMin: number
+  campMenu: boolean
+  tradeExp: number
+  settlementLevel: number
+  worldOpen: boolean
+  worldZone: string
+  farm: { cropId: string; startMin: number; stage: string } | null
 }
 
 export interface Action {
