@@ -49,8 +49,11 @@ Dungeon (first person, one cell at a time):
 | --- | --- |
 | W / S | Step forward / back |
 | A / D | Turn left / right |
-| C | Rest. Time passes. An ambush may start |
+| T | Rest. Time passes. An ambush may start |
+| C | Open the party status screen |
 | F / X / V | Fight / defend / flee, while in combat |
+| I | Open inventory |
+| C | Open the party status screen |
 | 上の階段 | Previous floor. On floor 1, back to the field. Does not spend the scroll |
 | 下の階段 | Next floor. There is no last floor |
 | 脱出の巻物 | Leave immediately from any floor and spend one scroll |
