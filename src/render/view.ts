@@ -1,8 +1,9 @@
 import * as THREE from 'three'
 import { CSS2DObject, CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js'
 import type { Game } from '../sim/game'
-import { DIR_JA } from '../sim/dungeon'
-import type { Entity } from '../sim/types'
+import { DIR_JA, DX, DY, DIRS } from '../sim/dungeon'
+import type { Cell, Entity } from '../sim/types'
+import { detachLabels, labelOffset } from './labels'
 
 interface Draw {
   uid: string
@@ -32,7 +33,14 @@ export class View {
   private ghost: THREE.Mesh
   private dungeonSig = ''
   private dungeonRoot = new THREE.Group()
+  private dungeonLight: THREE.PointLight
   private mode: 'field' | 'dungeon' = 'field'
+  private ndc = new THREE.Vector2()
+  private pointerReady = false
+  private hovered: { gx: number; gz: number } | null = null
+  private readonly raycaster = new THREE.Raycaster()
+  private readonly ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
+  private readonly hit = new THREE.Vector3()
 
   constructor(container: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true })
@@ -66,8 +74,11 @@ export class View {
     this.ghost.visible = false
     this.field.add(this.ghost)
 
-    this.dungeon.background = new THREE.Color('#070a08')
-    this.dungeon.add(new THREE.AmbientLight('#d7ffe8', 0.85))
+    this.dungeon.background = new THREE.Color('#1a120e')
+    this.dungeon.fog = new THREE.Fog('#1a120e', 4.5, 9)
+    this.dungeon.add(new THREE.AmbientLight('#d7b89a', 0.85))
+    this.dungeonLight = new THREE.PointLight('#ffe6c4', 1.6, 10, 1)
+    this.dungeon.add(this.dungeonLight)
     this.dungeon.add(this.dungeonRoot)
     this.resize()
   }
@@ -92,8 +103,22 @@ export class View {
     this.sun.intensity = 0.15 + day * 1.15
     ;(this.field.background as THREE.Color).set(day > 0.15 ? '#87b4d6' : '#141a28')
     this.grid.visible = game.state.buildMode && game.state.mode === 'field'
-    if (game.state.mode === 'field') this.syncField(game, yaw, pitch)
-    else this.syncDungeon(game)
+    if (game.state.mode === 'field') {
+      if (this.dungeonRoot.children.length) this.clearDungeon()
+      this.syncField(game, yaw, pitch)
+    } else this.syncDungeon(game)
+  }
+
+  setPointer(clientX: number, clientY: number) {
+    const rect = this.canvas.getBoundingClientRect()
+    if (rect.width <= 0 || rect.height <= 0) return
+    this.ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1
+    this.ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1
+    this.pointerReady = true
+  }
+
+  hoveredCell(): { gx: number; gz: number } | null {
+    return this.hovered
   }
 
   render() {
@@ -118,14 +143,20 @@ export class View {
     const alive = new Set(draws.map((d) => d.uid))
     for (const [id, mesh] of this.meshes) {
       if (alive.has(id)) continue
+      detachLabels(mesh)
       this.field.remove(mesh)
+      dispose(mesh)
       this.meshes.delete(id)
     }
     for (const draw of draws) {
       const key = `${draw.shape}|${draw.color}|${draw.edge ?? ''}`
       let mesh = this.meshes.get(draw.uid)
       if (!mesh || mesh.userData.key !== key) {
-        if (mesh) this.field.remove(mesh)
+        if (mesh) {
+          detachLabels(mesh)
+          this.field.remove(mesh)
+          dispose(mesh)
+        }
         mesh = buildMesh(draw, game.content.worldMeta.grid)
         mesh.userData.key = key
         this.meshes.set(draw.uid, mesh)
@@ -137,65 +168,112 @@ export class View {
       const flame = mesh.getObjectByName('flame')
       if (flame) flame.visible = draw.lit
       const label = mesh.getObjectByName('label')
-      if (label && label instanceof CSS2DObject) label.element.textContent = draw.label
+      if (label && label instanceof CSS2DObject) {
+        if (label.element.textContent !== draw.label) label.element.textContent = draw.label
+        const off = labelOffset(draw.shape)
+        label.position.set(off.x, off.y, 0)
+      }
     }
     const p = game.player.pos
     const back = 8 * Math.cos(pitch)
     this.fieldCam.position.set(p.x - Math.sin(yaw) * back, 1.3 + Math.sin(pitch) * 8, p.z - Math.cos(yaw) * back)
     this.fieldCam.lookAt(p.x, 1.2, p.z)
-    if (game.state.buildMode) {
-      const aim = game.aimCell()
+    this.hovered = this.pointerReady ? this.raycastCell(game) : null
+    if (game.state.buildMode && this.hovered) {
       const g = game.content.worldMeta.grid
+      const def = game.content.buildings.get(game.state.selectedBuilding)
+      const occupies = def?.params.occupies
+      const edge = game.state.buildEdge
+      let x = this.hovered.gx * g
+      let z = this.hovered.gz * g
+      if (occupies === 'edge') {
+        if (edge === 'n') z -= g / 2
+        else if (edge === 's') z += g / 2
+        else if (edge === 'e') x += g / 2
+        else x -= g / 2
+        const ns = edge === 'n' || edge === 's'
+        this.ghost.scale.set(ns ? 1 : 0.12, 6, ns ? 0.12 : 1)
+      } else {
+        this.ghost.scale.set(1, 1, 1)
+      }
       this.ghost.visible = true
-      this.ghost.position.set(aim.gx * g, 0.12, aim.gz * g)
+      this.ghost.position.set(x, 0.12, z)
     } else this.ghost.visible = false
+  }
+
+  private raycastCell(game: Game): { gx: number; gz: number } | null {
+    this.raycaster.setFromCamera(this.ndc, this.fieldCam)
+    if (!this.raycaster.ray.intersectPlane(this.ground, this.hit)) return null
+    const g = game.content.worldMeta.grid
+    return { gx: Math.round(this.hit.x / g), gz: Math.round(this.hit.z / g) }
+  }
+
+  private clearDungeon() {
+    for (const child of [...this.dungeonRoot.children]) {
+      detachLabels(child)
+      this.dungeonRoot.remove(child)
+      dispose(child)
+    }
+    this.dungeonSig = ''
   }
 
   private syncDungeon(game: Game) {
     const d = game.state.dungeon
-    if (!d) return
+    if (!d) {
+      this.clearDungeon()
+      return
+    }
     const sig = `${d.floor},${d.x},${d.y},${d.dir},${game.state.combat?.enemyHp ?? ''},${game.state.combat?.enemyId ?? ''}`
     const cell = 2
+    const look = DIRS[d.dir]
+    const step = { x: DX[look], z: DY[look] }
     const cx = d.x * cell
     const cz = d.y * cell
-    const look = [
-      { x: 0, z: -1 },
-      { x: 1, z: 0 },
-      { x: 0, z: 1 },
-      { x: -1, z: 0 },
-    ][d.dir]
-    this.dungeonCam.position.set(cx, 1.45, cz)
-    this.dungeonCam.lookAt(cx + look.x, 1.45, cz + look.z)
+    this.dungeonCam.position.set(cx - step.x * 0.45, 1.35, cz - step.z * 0.45)
+    this.dungeonCam.lookAt(cx + step.x * 2.2, 1.15, cz + step.z * 2.2)
+    this.dungeonLight.position.set(cx + step.x * 0.2, 1.8, cz + step.z * 0.2)
     if (sig === this.dungeonSig) return
     this.dungeonSig = sig
-    for (const child of [...this.dungeonRoot.children]) {
-      this.dungeonRoot.remove(child)
-      dispose(child)
+    this.clearDungeon()
+    this.dungeonSig = sig
+    const here = d.cells[d.y][d.x]
+    addSolidCell(this.dungeonRoot, here, cx, cz, cell)
+    const nx = d.x + step.x
+    const nz = d.y + step.z
+    if (here.open[look] && nz >= 0 && nx >= 0 && nz < d.height && nx < d.width) {
+      addSolidCell(this.dungeonRoot, d.cells[nz][nx], nx * cell, nz * cell, cell)
     }
-    const c = d.cells[d.y][d.x]
-    const mat = new THREE.MeshBasicMaterial({ color: '#8dffc0', wireframe: true, side: THREE.DoubleSide })
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(cell, cell), mat)
-    floor.rotation.x = -Math.PI / 2
-    floor.position.set(cx, 0, cz)
-    this.dungeonRoot.add(floor)
-    const addWall = (x: number, z: number, rot: number) => {
-      const wall = new THREE.Mesh(new THREE.PlaneGeometry(cell, 2), mat)
-      wall.position.set(x, 1, z)
-      wall.rotation.y = rot
-      this.dungeonRoot.add(wall)
-    }
-    if (!c.open.n) addWall(cx, cz - cell / 2, 0)
-    if (!c.open.s) addWall(cx, cz + cell / 2, Math.PI)
-    if (!c.open.e) addWall(cx + cell / 2, cz, -Math.PI / 2)
-    if (!c.open.w) addWall(cx - cell / 2, cz, Math.PI / 2)
-    if (c.stairs) this.dungeonRoot.add(labelAt('下', cx, 1.2, cz - 0.4))
-    if (c.start) this.dungeonRoot.add(labelAt('上', cx, 1.2, cz + 0.4))
+    if (here.stairs) this.dungeonRoot.add(labelAt('下', cx, 1.2, cz - 0.4))
+    if (here.start) this.dungeonRoot.add(labelAt('上', cx, 1.2, cz + 0.4))
     if (game.state.combat) {
-      const ex = cx + look.x * 1.3
-      const ez = cz + look.z * 1.3
+      const ex = cx + step.x * 1.3
+      const ez = cz + step.z * 1.3
       this.dungeonRoot.add(imageLabel(game.state.combat.enemyImage, game.state.combat.enemyName, ex, 1.1, ez))
     }
   }
+}
+
+const WALL = new THREE.MeshLambertMaterial({ color: '#7a5340' })
+const FLOOR = new THREE.MeshLambertMaterial({ color: '#4e3428' })
+const CEIL = new THREE.MeshLambertMaterial({ color: '#3a281e' })
+
+function addSolidCell(root: THREE.Group, cellData: Cell, cx: number, cz: number, size: number) {
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(size, 0.12, size), FLOOR)
+  floor.position.set(cx, 0.06, cz)
+  const ceil = new THREE.Mesh(new THREE.BoxGeometry(size, 0.12, size), CEIL)
+  ceil.position.set(cx, 2.45, cz)
+  root.add(floor, ceil)
+  const t = 0.16
+  const h = 2.4
+  const wall = (x: number, z: number, ns: boolean) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(ns ? size : t, h, ns ? t : size), WALL)
+    mesh.position.set(x, h / 2, z)
+    root.add(mesh)
+  }
+  if (!cellData.open.n) wall(cx, cz - size / 2, true)
+  if (!cellData.open.s) wall(cx, cz + size / 2, true)
+  if (!cellData.open.e) wall(cx + size / 2, cz, false)
+  if (!cellData.open.w) wall(cx - size / 2, cz, false)
 }
 
 function imageLabel(src: string, text: string, x: number, y: number, z: number): CSS2DObject {
@@ -373,7 +451,8 @@ function buildMesh(draw: Draw, grid: number): THREE.Group {
   div.textContent = draw.label
   const label = new CSS2DObject(div)
   label.name = 'label'
-  label.position.y = 1.9
+  const off = labelOffset(draw.shape)
+  label.position.set(off.x, off.y, 0)
   group.add(label)
   return group
 }

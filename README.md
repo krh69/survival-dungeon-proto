@@ -9,6 +9,13 @@ npm install
 npm run dev
 ```
 
+On Windows PowerShell, if script execution is restricted, call the cmd shims instead:
+
+```powershell
+npm.cmd install
+npm.cmd run dev
+```
+
 Open the URL Vite prints (default `http://localhost:5173`).
 
 ```bash
@@ -25,8 +32,8 @@ Field (third person):
 
 | Input | Action |
 | --- | --- |
-| W A S D | Move relative to the camera |
-| Drag on the view, or Left / Right arrows | Orbit the camera |
+| W A S D | Move relative to the camera. A is screen-left, D is screen-right |
+| Drag on the view, or Left / Right arrows | Orbit the camera. Right arrow and dragging right turn the view right |
 | E or the highlighted button | Nearest contextual action |
 | F or click | Attack the deer if it is in weapon range |
 | R | Drink clean water |
@@ -34,7 +41,7 @@ Field (third person):
 | B | Toggle build mode |
 | Buttons along the bottom | Every current action, labelled in Japanese |
 
-Build mode snaps to `world.json` `meta.grid` (2 m). The yellow slab is the cell in front of you. Walls use the 北東南西 edge buttons. Floors can sit under furniture. Two walls can share a cell if they use different edges.
+Build mode: move the mouse to a ground cell. A yellow preview marks that grid cell (walls preview on the selected edge). Press **E** to place the selected piece. The piece buttons choose what E places; they do not place by themselves. Snaps to `world.json` `meta.grid` (2 m). Floors can sit under furniture. Two walls can share a cell if they use different edges. Floor and furniture labels are offset so they do not draw on top of each other.
 
 Dungeon (first person, one cell at a time):
 

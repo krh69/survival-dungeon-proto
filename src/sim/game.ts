@@ -87,6 +87,7 @@ export class Game {
   }
 
   log(kind: string, msg: string) {
+    this.state.logSeq += 1
     this.state.log.push({ timeMin: this.state.timeMin, kind, msg })
     if (this.state.log.length > 400) this.state.log.splice(0, this.state.log.length - 400)
     console.log(`[GAME] ${this.clock().label} ${kind}: ${msg}`)
@@ -231,6 +232,11 @@ export class Game {
       const aim = this.aimCell()
       const edge = (parts[2] as DirName) || this.state.buildEdge
       this.placeAt(parts[1] ?? '', aim.gx, aim.gz, edge)
+    } else if (head === 'select_build') {
+      const id = parts[1] ?? ''
+      if (!this.content.buildings.has(id)) return
+      this.setSelectedBuilding(id)
+      this.log('action', `${this.content.buildings.get(id)?.name ?? id}を選択`)
     } else if (head === 'toggle_build') this.toggleBuild()
     else this.log('system', `未知の操作 ${id}`)
   }
@@ -298,8 +304,8 @@ export class Game {
     actions.push({ id: 'toggle_build', label: this.state.buildMode ? '建築やめる' : '建築', enabled: true })
     if (this.state.buildMode) {
       for (const b of this.content.buildings.values()) {
-        const edge = b.params.occupies === 'edge' ? this.state.buildEdge : 'n'
-        actions.push({ id: `build:${b.id}:${edge}`, label: `${b.name}を設置`, enabled: true, primary: false })
+        const mark = b.id === this.state.selectedBuilding ? '●' : ''
+        actions.push({ id: `select_build:${b.id}`, label: `${mark}${b.name}`, enabled: true })
       }
     }
     for (const action of actions) if (action.id === primaryId) action.primary = true
@@ -687,6 +693,7 @@ export class Game {
       combat: null,
       flags: { playerAbducted: false },
       log: [],
+      logSeq: 0,
       buildMode: false,
       buildEdge: 'n',
       selectedBuilding: firstBuild,

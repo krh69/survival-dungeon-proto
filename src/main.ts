@@ -63,6 +63,9 @@ function bindInput(game: Game, view: View) {
       if (e.code === 'KeyX') game.perform('combat_defend')
       if (e.code === 'KeyV') game.perform('combat_flee')
       if (e.code === 'KeyE') game.performPrimary()
+    } else if (e.code === 'KeyE' && game.state.buildMode) {
+      const cell = view.hoveredCell()
+      if (cell) game.placeAt(game.state.selectedBuilding, cell.gx, cell.gz, game.state.buildEdge)
     } else {
       if (e.code === 'KeyE') game.performPrimary()
       if (e.code === 'KeyF') game.attackNearest()
@@ -86,25 +89,27 @@ function bindInput(game: Game, view: View) {
     if (!down) return
     const click = moved < 6
     down = false
-    if (!click || game.state.mode !== 'field') return
-    if (game.state.buildMode) game.perform(`build:${game.state.selectedBuilding}:${game.state.buildEdge}`)
-    else game.attackNearest()
+    if (!click || game.state.mode !== 'field' || game.state.buildMode) return
+    game.attackNearest()
   })
   window.addEventListener('pointermove', (e) => {
+    view.setPointer(e.clientX, e.clientY)
     if (!down) return
     const dx = e.clientX - lx
     const dy = e.clientY - ly
     moved += Math.abs(dx) + Math.abs(dy)
     lx = e.clientX
     ly = e.clientY
-    camYaw -= dx * 0.005
+    camYaw += dx * 0.005
     camPitch = Math.max(0.25, Math.min(1.15, camPitch + dy * 0.005))
   })
 }
 
 function applyHold(game: Game, _view: View, dt: number) {
-  if (keys.has('ArrowLeft')) camYaw += dt * 1.4
-  if (keys.has('ArrowRight')) camYaw -= dt * 1.4
+  if (game.state.mode === 'field') {
+    if (keys.has('ArrowLeft')) camYaw -= dt * 1.4
+    if (keys.has('ArrowRight')) camYaw += dt * 1.4
+  }
   if (game.state.mode !== 'field') return
   let ix = 0
   let iz = 0
@@ -114,7 +119,8 @@ function applyHold(game: Game, _view: View, dt: number) {
   if (keys.has('KeyD')) ix += 1
   if (!ix && !iz) return
   const f = { x: Math.sin(camYaw), z: Math.cos(camYaw) }
-  const r = { x: Math.cos(camYaw), z: -Math.sin(camYaw) }
+  // Camera looks along f. Its screen-right is (-f.z, f.x), not (f.z, -f.x).
+  const r = { x: -Math.cos(camYaw), z: Math.sin(camYaw) }
   game.moveAvatar(f.x * iz + r.x * ix, f.z * iz + r.z * ix, dt)
 }
 

@@ -1,12 +1,13 @@
 import type { Game } from '../sim/game'
 import { needRecords } from '../sim/needs'
+import { shouldRedrawLog } from '../render/labels'
 
 const EDGE_JA: Record<string, string> = { n: '北', e: '東', s: '南', w: '西' }
 
 export class Overlay {
   private hudKey = ''
   private epoch = -1
-  private logCount = -1
+  private logSeq = -1
 
   constructor(private game: Game) {}
 
@@ -35,7 +36,7 @@ export class Overlay {
 
   private updateHud() {
     const actions = this.game.getActions()
-    const key = `${this.game.state.mode}|${this.game.state.buildMode}|${this.game.state.buildEdge}|${actions.map((a) => a.id + (a.primary ? '*' : '')).join('|')}`
+    const key = `${this.game.state.mode}|${this.game.state.buildMode}|${this.game.state.buildEdge}|${this.game.state.selectedBuilding}|${actions.map((a) => a.id + (a.primary ? '*' : '')).join('|')}`
     const hud = document.getElementById('hud')
     if (!hud || key === this.hudKey) return
     this.hudKey = key
@@ -43,7 +44,7 @@ export class Overlay {
     const edges = ['n', 'e', 's', 'w'].map((e) => `<button data-edge="${e}">壁${EDGE_JA[e]}</button>`).join('')
     hud.innerHTML = `<div class="panel"><div class="hint">${this.game.state.mode === 'dungeon'
       ? 'ダンジョン: W前進 A左 D右 S後退 C休憩　戦闘: F戦う X防御 V逃走'
-      : 'フィールド: WASD移動　ドラッグで視点　E操作 F攻撃 B建築 R飲む G食べる'}</div><div class="row">${buttons}</div>`
+      : 'フィールド: WASD移動　ドラッグで視点　E操作 F攻撃 B建築 R飲む G食べる　建築中はマウスのマスをEで設置'}</div><div class="row">${buttons}</div>`
       + (this.game.state.buildMode ? `<div class="row">${edges}</div>` : '')
       + `</div>`
     hud.querySelectorAll('button[data-act]').forEach((btn) => {
@@ -65,7 +66,7 @@ export class Overlay {
     const root = document.getElementById('debug')
     if (!root) return
     this.epoch = this.game.state.epoch
-    this.logCount = -1
+    this.logSeq = -1
     const needs = needRecords(this.game.content)
     const sliders = (id: string) => needs.map((n) => {
       const min = Number(n.params.min)
@@ -167,11 +168,12 @@ export class Overlay {
     const log = document.getElementById('log')
     if (!log) return
     const lines = this.game.state.log
-    if (lines.length === this.logCount && log.childElementCount > 0) return
+    const seq = this.game.state.logSeq
+    if (!shouldRedrawLog(this.logSeq, seq) && log.childElementCount > 0) return
     const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 24
     log.innerHTML = lines.slice(-120).map((l) => `<div class="log-line k-${esc(l.kind)}">${esc(this.game.clockLabel(l.timeMin))} ${esc(l.kind)}: ${esc(l.msg)}</div>`).join('')
-    if (atBottom || this.logCount < 0) log.scrollTop = log.scrollHeight
-    this.logCount = lines.length
+    if (atBottom || this.logSeq < 0) log.scrollTop = log.scrollHeight
+    this.logSeq = seq
   }
 
   private command(cmd: string) {

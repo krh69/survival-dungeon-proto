@@ -157,6 +157,7 @@ export interface GameState {
   combat: CombatState | null
   flags: { playerAbducted: boolean }
   log: LogEntry[]
+  logSeq: number
   buildMode: boolean
   buildEdge: DirName
   selectedBuilding: string

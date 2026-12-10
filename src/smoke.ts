@@ -4,6 +4,7 @@ import { DATA_FILES } from './data/files'
 import { loadGameDataFromDisk } from './data/loadNode'
 import type { RawFile } from './data/types'
 import { buildContent } from './data/validate'
+import { anchorsOverlap, detachLabels, labelOffset, shouldRedrawLog } from './render/labels'
 import { generateMaze } from './sim/dungeon'
 import { Game } from './sim/game'
 import { rollFloor, scaleMonster } from './sim/monsters'
@@ -438,6 +439,37 @@ function main() {
   g.perform('enter_cave')
   check(g.companion.inParty, 'recovered companion can join')
   g.leaveDungeon(true)
+
+  check(!anchorsOverlap(labelOffset('floor'), labelOffset('bed')), 'floor and bed labels do not share an anchor')
+  let removed = 0
+  const el = {
+    parentNode: {} as unknown,
+    remove() {
+      removed += 1
+      this.parentNode = null
+    },
+  }
+  detachLabels({ children: [{ element: el, children: [] }] })
+  check(removed === 1, 'css label under a removed parent is detached')
+  detachLabels({ children: [{ element: el, children: [] }] })
+  check(removed === 1, 'already detached label is left alone')
+
+  g.setNeed('player', 'hunger', 100)
+  g.setNeed('player', 'thirst', 100)
+  for (let i = 0; i < 6; i++) {
+    near(g, 'cave_mouth')
+    g.perform('enter_cave')
+    check(live().mode === 'dungeon', `re-enter ${i}`)
+    g.perform('dungeon_up')
+    check(live().mode === 'field', `re-exit ${i}`)
+    check(live().dungeon === null, `dungeon state cleared ${i}`)
+  }
+  const seqBefore = g.state.logSeq
+  for (let i = 0; i < 450; i++) g.setHour(8)
+  check(g.state.log.length === 400, 'log buffer stays capped')
+  check(g.state.logSeq === seqBefore + 450, 'log sequence keeps growing after the cap')
+  check(g.state.log[g.state.log.length - 1]?.msg.includes('8時'), 'newest log line is kept')
+  check(shouldRedrawLog(g.state.log.length, g.state.logSeq), 'redraw follows sequence, not the frozen length')
 
   const weapon = g.content.weapons.get('stone_knife')
   check(weapon, 'knife')
