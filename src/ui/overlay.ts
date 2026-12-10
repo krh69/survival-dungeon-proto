@@ -15,6 +15,7 @@ export class Overlay {
   private statusTab = 'status'
   private statusKey = ''
   private facilityKey = ''
+  private partyKey = ''
 
   constructor(private game: Game) {
     document.querySelectorAll('#clockbox button[data-cmd]').forEach((btn) => {
@@ -71,6 +72,7 @@ export class Overlay {
       brew.textContent = rows.map((row) => row.line).join('\n')
     }
     this.updateHud()
+    this.paintParty()
     this.updateInventory()
     if (this.epoch !== game.state.epoch || !document.getElementById('log')) this.buildDebug()
     this.refreshDebug()
@@ -261,6 +263,22 @@ export class Overlay {
     return true
   }
 
+  private paintParty() {
+    const root = document.getElementById('party-hud')
+    if (!root) return
+    const members = this.game.snapshot().actors.filter((a) => (a.category === 'avatar' || a.category === 'companion') && a.inParty && !a.abducted)
+    const key = JSON.stringify(members.map((a) => [a.id, a.name, a.hp, a.maxHp, a.mp, a.maxMp, a.debuffs, a.profile?.face]))
+    if (key === this.partyKey) return
+    this.partyKey = key
+    root.innerHTML = members.map((a, i) => {
+      const hp = Math.max(0, Math.min(100, a.maxHp > 0 ? a.hp / a.maxHp * 100 : 0))
+      const mp = Math.max(0, Math.min(100, a.maxMp > 0 ? a.mp / a.maxMp * 100 : 0))
+      const states = a.debuffs.map((d) => `<span class="party-state">${esc(d.name)}</span>`).join('')
+      const face = a.profile?.face ? `<img class="party-face" src="${esc(a.profile.face)}" alt="">` : `<div class="party-face party-placeholder">${esc(a.name.slice(0,1))}</div>`
+      return `<div class="party-member"><div class="party-portrait">${face}<span class="party-order">${i + 1}</span></div><div class="party-info"><div class="party-name">${esc(a.name)}</div><div class="party-meter"><span>HP</span><i><b class="hp-fill" style="width:${hp}%"></b></i><em>${Math.ceil(a.hp)}/${a.maxHp}</em></div><div class="party-meter"><span>MP</span><i><b class="mp-fill" style="width:${mp}%"></b></i><em>${Math.ceil(a.mp)}/${a.maxMp}</em></div><div class="party-states">${states || '<span class="party-clear">正常</span>'}</div></div></div>`
+    }).join('')
+    root.hidden = members.length === 0
+  }
   private updateInventory() {
     const game = this.game
     const host = document.getElementById('inv')
@@ -390,7 +408,7 @@ export class Overlay {
     const members = [this.game.player, ...this.game.companions]
     if (!members.some((a) => a.id === this.statusId)) this.statusId = members[0]?.id ?? 'player'
     const actor = members.find((a) => a.id === this.statusId) ?? members[0]
-    const key = `${this.statusId}|${this.statusTab}|${members.map((a) => a.id + a.hp.toFixed(0)).join(',')}|${actor?.profile.blurb ?? ''}`
+    const key = JSON.stringify({ id: this.statusId, tab: this.statusTab, members: members.map((a) => ({ id: a.id, hp: a.hp, mp: a.mp, maxHp: a.maxHp, maxMp: a.maxMp, needs: a.needs, debuffs: a.debuffs, trauma: a.traumaPoints, stats: a.stats, traits: a.traits, skills: a.skills, magic: a.magic, equipment: a.equipment })), blurb: actor?.profile.blurb })
     if (!actor || key === this.statusKey) {
       root.classList.add('open')
       return
@@ -401,6 +419,8 @@ export class Overlay {
       ['stats', '能力'],
       ['traits', '特性'],
       ['skills', '技能'],
+      ['magic', '魔法'],
+      ['needs', 'ニーズ'],
       ['gear', '装備'],
     ]
     const list = members.map((a) => {
@@ -427,12 +447,19 @@ export class Overlay {
     if (this.statusTab === 'skills') {
       return Object.entries(actor.skills).map(([id, row]) => `${esc(this.game.content.skills.get(id)?.name ?? id)} Lv${row.level}`).join('<br>') || 'なし'
     }
+    if (this.statusTab === 'magic') {
+      return Object.entries(actor.magic).map(([id, row]) => `${esc(this.game.content.magics.get(id)?.name ?? id)} Lv${row.level} EXP ${row.xp.toFixed(1)}`).join('<br>') || 'なし'
+    }
+    if (this.statusTab === 'needs') {
+      return Object.entries(actor.needs).map(([id, value]) => `${esc(needRecords(this.game.content).find((n) => n.id === id)?.name ?? id)}　${Number(value).toFixed(0)}`).join('<br>') || 'なし'
+    }
     if (this.statusTab === 'gear') {
       return snap?.equipment.slots.filter((s) => s.item).map((s) => `${esc(s.label)} ${esc(s.name)}`).join('<br>') || 'なし'
     }
     const sizes = p.bust == null ? '' : `<br>B${p.bust} W${p.waist} H${p.hip} ${esc(p.cup)}カップ`
     const age = p.age == null ? '' : `${p.age}歳 `
-    return `${esc(this.game.where(actor))}<br>HP ${actor.hp.toFixed(0)}/${actor.maxHp}　MP ${actor.mp.toFixed(0)}/${actor.maxMp}<br>`
+    const conditions = actor.debuffs.map((d) => esc(d.name)).join(' / ') || 'なし'
+    return `${esc(this.game.where(actor))}<br>HP ${actor.hp.toFixed(0)}/${actor.maxHp}　MP ${actor.mp.toFixed(0)}/${actor.maxMp}<br>状態：${conditions}<br>`
       + `${p.row === 'back' ? '後衛' : '前衛'} ${age}${esc(p.archetypeName)}<br>`
       + `体温 ${actor.bodyTemp.toFixed(1)}　トラウマ ${actor.traumaPoints.toFixed(0)}<br>`
       + esc(p.blurb) + sizes
