@@ -17,7 +17,7 @@
         "campFatigueDelta": -25,
         "tierJitter": 1,
         "statGrowth": 0.12,
-        "portraitAnchorY": 1.15,
+        "portraitAnchorY": 0.40,
         "unidentifiedChance": 0.35,
         "rescue": {
           "id": "companion_rescue",
