@@ -21,13 +21,14 @@
         "tags": { "type": "array", "items": { "type": "string" } },
         "params": {
           "type": "object",
-          "additionalProperties": { "type": "number" },
-          "required": ["hp", "attack", "defense", "hitBonus"],
+          "additionalProperties": true,
+          "required": ["hp", "attack", "defense", "hitBonus", "sizeClass"],
           "properties": {
             "hp": { "type": "number", "exclusiveMinimum": 0 },
             "attack": { "type": "number", "minimum": 0 },
             "defense": { "type": "number", "minimum": 0 },
-            "hitBonus": { "type": "number" }
+            "hitBonus": { "type": "number" },
+            "sizeClass": { "type": "string", "minLength": 1 }
           }
         }
       }

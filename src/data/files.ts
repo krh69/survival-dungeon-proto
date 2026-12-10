@@ -6,6 +6,7 @@ export const DATA_FILES: { file: string; schema: string }[] = [
   { file: 'tools.json', schema: 'tool.schema.json' },
   { file: 'landscapes.json', schema: 'landscape.schema.json' },
   { file: 'races.json', schema: 'race.schema.json' },
+  { file: 'sizeClasses.json', schema: 'sizeClass.schema.json' },
   { file: 'skills.json', schema: 'skill.schema.json' },
   { file: 'magic.json', schema: 'magic.schema.json' },
   { file: 'npcs.json', schema: 'chara.schema.json' },

@@ -31,6 +31,8 @@ export interface Content {
   tools: Map<string, Rec>
   charas: Map<string, Rec>
   races: Map<string, Rec>
+  sizeClasses: Map<string, Rec>
+  sizeMeta: { referenceWidth: number; referenceHeight: number }
   landscapes: Map<string, Rec>
   skills: Map<string, Rec>
   magics: Map<string, Rec>

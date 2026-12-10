@@ -142,6 +142,13 @@ export interface CombatState {
   identified: boolean
   trueName: string
   trueImage: string
+  sizeClass: string
+  sizeClassName: string
+  boxWidth: number
+  boxHeight: number
+  displayScale: number
+  displayWidth: number
+  displayHeight: number
 }
 
 export interface LogEntry {

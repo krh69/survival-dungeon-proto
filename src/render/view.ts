@@ -32,6 +32,7 @@ export class View {
   private meshes = new Map<string, THREE.Group>()
   private grid: THREE.GridHelper
   private ghost: THREE.Mesh
+  private mark: THREE.Mesh
   private dungeonSig = ''
   private dungeonRoot = new THREE.Group()
   private dungeonLight: THREE.PointLight
@@ -74,6 +75,12 @@ export class View {
     )
     this.ghost.visible = false
     this.field.add(this.ghost)
+    this.mark = new THREE.Mesh(
+      new THREE.BoxGeometry(1, 1, 1),
+      new THREE.MeshBasicMaterial({ color: '#e23b3b', transparent: true, opacity: 0.45, depthWrite: false }),
+    )
+    this.mark.visible = false
+    this.field.add(this.mark)
 
     this.dungeon.background = new THREE.Color('#1a120e')
     this.dungeon.fog = new THREE.Fog('#1a120e', 4.5, 9)
@@ -120,6 +127,13 @@ export class View {
 
   hoveredCell(): { gx: number; gz: number } | null {
     return this.hovered
+  }
+
+  aimPoint(): { x: number; z: number } | null {
+    if (!this.pointerReady) return null
+    this.raycaster.setFromCamera(this.ndc, this.fieldCam)
+    if (!this.raycaster.ray.intersectPlane(this.ground, this.hit)) return null
+    return { x: this.hit.x, z: this.hit.z }
   }
 
   render() {
@@ -200,6 +214,15 @@ export class View {
       this.ghost.visible = true
       this.ghost.position.set(x, 0.12, z)
     } else this.ghost.visible = false
+    const aim = this.aimPoint()
+    const target = game.state.buildMode && aim ? game.removalTarget(aim.x, aim.z) : null
+    if (target) {
+      const ns = target.edge === 'n' || target.edge === 's'
+      const edge = target.edge != null
+      this.mark.scale.set(edge && !ns ? 0.2 : 1.15, edge ? 1.6 : 0.35, edge && ns ? 0.2 : 1.15)
+      this.mark.position.set(target.pos.x, edge ? 0.8 : 0.2, target.pos.z)
+      this.mark.visible = true
+    } else this.mark.visible = false
   }
 
   private raycastCell(game: Game): { gx: number; gz: number } | null {
@@ -247,9 +270,22 @@ export class View {
     if (here.stairs) this.dungeonRoot.add(labelAt('下', cx, 1.2, cz - 0.4))
     if (here.start) this.dungeonRoot.add(labelAt('上', cx, 1.2, cz + 0.4))
     if (game.state.combat) {
+      const boxW = game.state.combat.boxWidth || 256
+      const boxH = game.state.combat.boxHeight || 256
+      const viewH = Math.max(1, this.canvas.clientHeight * 0.7)
+      game.notePortraitScale(Math.max(1, this.canvas.clientWidth * 0.7), viewH)
+      const scale = game.state.combat.displayScale || 1
       const ex = cx + step.x * 1.3
       const ez = cz + step.z * 1.3
-      this.dungeonRoot.add(imageLabel(game.state.combat.enemyImage, game.state.combat.enemyName, ex, 1.1, ez))
+      this.dungeonRoot.add(imageLabel(
+        game.state.combat.enemyImage,
+        game.state.combat.enemyName,
+        ex,
+        0.15,
+        ez,
+        boxW * scale,
+        boxH * scale,
+      ))
     }
   }
 }
@@ -277,9 +313,15 @@ function addSolidCell(root: THREE.Group, cellData: Cell, cx: number, cz: number,
   if (!cellData.open.w) wall(cx - size / 2, cz, false)
 }
 
-function imageLabel(src: string, text: string, x: number, y: number, z: number): CSS2DObject {
+function imageLabel(src: string, text: string, x: number, y: number, z: number, boxW: number, boxH: number): CSS2DObject {
   const div = document.createElement('div')
   div.className = 'label'
+  div.style.width = `${boxW}px`
+  div.style.height = `${boxH}px`
+  div.style.display = 'flex'
+  div.style.flexDirection = 'column'
+  div.style.alignItems = 'center'
+  div.style.justifyContent = 'flex-end'
   div.style.textAlign = 'center'
   const img = document.createElement('img')
   img.src = src
@@ -289,10 +331,13 @@ function imageLabel(src: string, text: string, x: number, y: number, z: number):
     img.dataset.fallback = '1'
     img.src = FALLBACK_PORTRAIT
   })
-  img.width = 96
-  img.height = 128
   img.style.display = 'block'
-  img.style.imageRendering = 'pixelated'
+  img.style.width = 'auto'
+  img.style.height = 'auto'
+  img.style.maxWidth = '100%'
+  img.style.maxHeight = '100%'
+  img.style.objectFit = 'contain'
+  img.style.imageRendering = 'auto'
   const cap = document.createElement('div')
   cap.textContent = text
   div.append(img, cap)

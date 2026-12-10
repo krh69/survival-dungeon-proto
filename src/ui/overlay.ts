@@ -37,10 +37,10 @@ export class Overlay {
     const banner = document.getElementById('banner')
     if (banner) {
       const lines: string[] = []
-      if (game.player.traumatized) lines.push('トラウマ — ベッドで眠ると回復')
+      if (game.player.traumatized) lines.push(game.traumaView(game.player).label + ' — 途中で起きると0に戻る')
       for (const c of game.companions) {
-        if (c.abducted) lines.push(`${c.name}は連れ去られた — ダンジョンの救出地点`)
-        else if (c.traumatized) lines.push(`${c.name}はトラウマ — 拠点から出られない`)
+        if (c.abducted) lines.push(`${c.name}は拉致 — ミニマップのRで救出。ベッドでは戻らない`)
+        else if (c.traumatized) lines.push(`${c.name} ${game.traumaView(c).label}`)
       }
       banner.textContent = lines.join(' / ')
     }
@@ -58,7 +58,7 @@ export class Overlay {
     this.hudKey = key
     const buttons = actions.map((a) => `<button data-act="${esc(a.id)}">${esc(a.label)}${a.primary ? ' [E]' : ''}</button>`).join('')
     const buildHint = this.game.state.buildMode
-      ? 'B: 建築モードON/OFF　Q: 回転　E: 設置'
+      ? 'B: 建築モードON/OFF　Q: 回転　E: 設置　X: 撤去'
       : 'B: 建築モードON/OFF'
     hud.innerHTML = `<div class="panel"><div class="hint">${this.game.state.mode === 'dungeon'
       ? 'ダンジョン: W前進 A左 D右 S後退 C休憩　戦闘: F戦う X防御 V逃走　I: 所持'
@@ -84,7 +84,8 @@ export class Overlay {
       return `<label class="slider">${esc(n.name)}<input data-need="${id}:${n.id}" type="range" min="${min}" max="${max}" step="1" value="0"><span data-nv="${id}:${n.id}">0</span></label>`
     }).join('')
     const files = this.game.content.files.map((f) => `${f.name} ${f.format} v${f.version}×${f.count}`).join('<br>')
-    root.innerHTML = `<h2>フラグ</h2><div id="dyn-flags"></div>`
+    root.innerHTML = `<h2>フラグ</h2><div id="dyn-flags" title="トラウマは、ベッドで次の朝6時まで中断せず眠りきると、眠った本人だけ解ける。昼寝や途中で起きた睡眠では解けない。拉致された仲間はフィールドにいないのでベッドでは戻らない。ダンジョンのミニマップのRに入り、戦闘に勝つと同行に戻る。"></div>`
+      + `<div class="hint">トラウマ: ベッドで次の朝6時まで眠りきる。拉致: ミニマップの R を倒す。</div>`
       + `<h2>プレイヤー</h2><div id="dyn-player"></div>${sliders('player')}`
       + `<label class="slider">体温<input data-temp="player" type="range" min="28" max="42" step="0.1" value="36"><span data-tv="player"></span></label>`
       + `<h2>仲間</h2><div id="dyn-companion"></div>${sliders('companion')}`
@@ -136,7 +137,8 @@ export class Overlay {
     const flags = document.getElementById('dyn-flags')
     const taken = snap.actors.filter((a) => a.abducted).map((a) => a.name)
       const rescue = snap.dungeon?.rescue && !snap.dungeon.rescue.done ? `　救出 (${snap.dungeon.rescue.x},${snap.dungeon.rescue.y})` : ''
-      if (flags) flags.textContent = `拉致 ${taken.join(',') || 'no'}${rescue}　トラウマ ${snap.flags.traumatized.join(',') || 'no'}`
+      const traumaLine = snap.actors.filter((a) => a.trauma.traumatized).map((a) => `${a.name} ${a.trauma.label}`).join(' / ')
+      if (flags) flags.textContent = `拉致 ${taken.join(',') || 'no'}${rescue}　${traumaLine || 'トラウマ no'}`
     for (const id of ['player', 'companion']) {
       const actor = snap.actors.find((a) => a.id === id)
       const host = document.getElementById(`dyn-${id}`)
@@ -173,7 +175,9 @@ export class Overlay {
       const dung = snap.dungeon
         ? `${snap.dungeon.floor}階 ティア${snap.dungeon.tier}（揺れ${snap.dungeon.jitter}） 地形:${snap.dungeon.landscapeName}\n候補 ${snap.dungeon.eligible.map((m) => `${m.name} HP${m.hp}/攻${m.attack}`).join('、') || 'なし'}\n未解禁 ${snap.dungeon.locked.map((m) => `${m.name}≥T${m.tierMin}`).join('、') || 'なし'}\n${snap.dungeon.dir} (${snap.dungeon.x},${snap.dungeon.y}) ${snap.dungeon.phase}${rescueLine}`
         : '（フィールド）'
-      const combat = snap.combat ? `\n戦闘 ${snap.combat.enemyName} HP ${snap.combat.enemyHp}/${snap.combat.enemyMax} 攻${snap.combat.enemyAttack} 防${snap.combat.enemyDefense}` : ''
+      const combat = snap.combat
+        ? `\n戦闘 ${snap.combat.enemyName} HP ${snap.combat.enemyHp}/${snap.combat.enemyMax} 攻${snap.combat.enemyAttack} 防${snap.combat.enemyDefense}\n肖像 ${snap.combat.sizeClassName}(${snap.combat.sizeClass}) 枠${snap.combat.boxWidth}x${snap.combat.boxHeight} 表示${snap.combat.displayWidth}x${snap.combat.displayHeight} 倍率${snap.combat.displayScale}`
+        : ''
       extra.innerHTML = `荷物: ${esc(stash)}<pre>${esc(dung + combat)}</pre>`
     }
     const map = document.getElementById('minimap')

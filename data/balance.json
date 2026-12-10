@@ -25,7 +25,8 @@
         "worldClamp": 18,
         "arriveDistance": 1.5,
         "logNeedBucket": 10,
-        "inventoryDetectCells": 2.5
+        "inventoryDetectCells": 2.5,
+        "demolishRefund": 1
       }
     },
     {

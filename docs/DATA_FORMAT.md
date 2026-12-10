@@ -155,8 +155,20 @@ This file sits above the NPC file. A race is base stats, not someone you meet.
 | `attack` | number | Base attack. |
 | `defense` | number | Base defense. |
 | `hitBonus` | number | Base hit bonus. |
+| `sizeClass` | string | Id in `sizeClasses.json`. The portrait box. An NPC `params.sizeClass` overrides it. |
 
-Sample: `goblin` / ゴブリン (hp 8, attack 3, defense 1, hitBonus 1).
+Sample: `goblin` / ゴブリン (hp 8, attack 3, defense 1, hitBonus 1, sizeClass `small`). `ant` is `medium` and `porx` is `large`; those two defaults are provisional.
+
+## sizeClasses.json — format `sizeClass`
+
+`meta.referenceWidth` and `meta.referenceHeight` are the viewport the pixel boxes were chosen for (1280×720).
+
+| params (category `box`) | Type | Meaning |
+| --- | --- | --- |
+| `width` | number | Portrait box width in reference pixels. |
+| `height` | number | Portrait box height in reference pixels. |
+
+Shipped ids: `tiny` 特小型 128×128, `small` 小型 256×256, `medium` 中型 384×384, `large` 大型 512×512, `huge` 特大型 712×640. An unknown `sizeClass` on a race or NPC is a `[DATA]` error. The picture is contained in the box and is not scaled up. If the battle area is smaller than the boxes, every box uses the same scale below 1, and that scale is logged.
 
 ## skills.json — format `skill`
 

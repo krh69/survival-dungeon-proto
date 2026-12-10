@@ -73,6 +73,9 @@ function bindInput(game: Game, view: View, overlay: Overlay) {
       if (e.code === 'KeyE') game.performPrimary()
     } else if (game.state.buildMode && e.code === 'KeyQ') {
       game.cycleBuildRotation()
+    } else if (game.state.buildMode && e.code === 'KeyX') {
+      const aim = view.aimPoint()
+      if (aim) game.demolishAt(aim.x, aim.z)
     } else if (e.code === 'KeyE' && game.state.buildMode) {
       const cell = view.hoveredCell()
       if (cell) game.placeAt(game.state.selectedBuilding, cell.gx, cell.gz, game.state.buildEdge)

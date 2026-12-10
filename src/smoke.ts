@@ -6,6 +6,7 @@ import type { RawFile } from './data/types'
 import { buildContent } from './data/validate'
 import { anchorsOverlap, detachLabels, labelOffset, shouldRedrawLog } from './render/labels'
 import { generateMaze } from './sim/dungeon'
+import { containSprite, uniformPortraitScale } from './sim/portrait'
 import { Game } from './sim/game'
 import { rollFloor, scaleMonster } from './sim/monsters'
 
@@ -120,6 +121,15 @@ function main() {
   check(loaded.weapons.size === 1, 'one weapon')
   check(loaded.charas.has('goblin') && loaded.charas.has('companion') && loaded.charas.has('deer'), 'npcs share chara format')
   check(loaded.races.has('goblin') && loaded.races.has('ant') && loaded.races.has('porx') && loaded.landscapes.size === 5, 'races and five landscapes')
+  check(loaded.sizeClasses.get('tiny')?.params.width === 128 && loaded.sizeClasses.get('small')?.params.width === 256, 'tiny and small boxes')
+  check(loaded.sizeClasses.get('medium')?.params.width === 384 && loaded.sizeClasses.get('large')?.params.width === 512, 'medium and large boxes')
+  check(loaded.sizeClasses.get('huge')?.params.width === 712 && loaded.sizeClasses.get('huge')?.params.height === 640, 'huge box')
+  check(loaded.sizeMeta.referenceWidth === 1280 && loaded.sizeMeta.referenceHeight === 720, 'size reference viewport')
+  check(loaded.races.get('goblin')?.params.sizeClass === 'small', 'goblin is small')
+  check(loaded.races.get('ant')?.params.sizeClass === 'medium' && loaded.races.get('porx')?.params.sizeClass === 'large', 'ant medium, porx large')
+  check(containSprite(100, 80, 256, 256).width === 100, 'portrait is not upscaled')
+  check(uniformPortraitScale([{ width: 256, height: 256 }], 1280, 720) === 1, 'one small box needs no scale')
+  check(uniformPortraitScale([{ width: 712, height: 640 }, { width: 712, height: 640 }], 800, 400) < 1, 'two huge boxes scale down')
   check(((loaded.landscapes.get('outdoors')?.params.races as string[]) ?? []).length >= 3, 'outdoors lists several races')
   check(loaded.charas.get('ant_soldier')?.params.tierMin === 2, 'ant soldier unlocks at tier 2')
   const porx = loaded.charas.get('porx')
@@ -659,6 +669,27 @@ function main() {
   g.teleport('player', 12, 12)
   g.moveAvatar(0, -1, 1)
   check(Math.round(g.player.pos.z / 2) === 6, `window blocks z=${g.player.pos.z}`)
+  if (!g.state.buildMode) g.toggleBuild()
+  const south = g.state.entities.find((e) => e.defId === 'wall' && e.gx === 6 && e.gz === 6 && e.edge === 's')
+  check(south, 'south wall exists')
+  const woodAtDemolish = g.count('player', 'wood')
+  g.teleport('player', 12, 12)
+  check(g.demolishAt(south.pos.x, south.pos.z), 'demolish south wall')
+  check(!g.state.entities.some((e) => e.uid === south.uid), 'south wall is gone')
+  check(g.count('player', 'wood') === woodAtDemolish + 1, `refunded wood ${g.count('player', 'wood')} from ${woodAtDemolish}`)
+  check(hasLog(g, '撤去'), 'demolition is logged')
+  g.advance(0.01)
+  check(!g.isIndoors(g.player.pos), 'opening the wall drops indoors')
+  check(g.placeAt('wall', 6, 6, 's'), 'south wall rebuilt')
+  g.give('player', 'wood', 30)
+  check(g.count('player', 'wood') === 30, 'wood stack is full')
+  check(g.placeAt('wall', 8, 8, 'n'), 'extra wall')
+  g.give('player', 'wood', 1)
+  const extra = g.state.entities.find((e) => e.defId === 'wall' && e.gx === 8 && e.gz === 8 && e.edge === 'n')
+  check(extra && g.demolishAt(extra.pos.x, extra.pos.z), 'demolish into a full stack')
+  check(g.count('player', 'wood') === 30, 'full stack stays full')
+  check(g.state.entities.some((e) => e.category === 'drop' && e.defId === 'wood'), 'overflow wood drops')
+  if (g.state.buildMode) g.toggleBuild()
 
   g.setNeed('player', 'bladder', 20)
   g.setNeed('player', 'bowels', 20)
@@ -887,6 +918,33 @@ function main() {
   g.setNeed('companion', 'thirst', 30)
   g.advance(3)
   check(hasLog(g, '目を覚ました') || hasLog(g, '清水を飲む'), 'thirst interrupts idle sleep')
+
+  g.player.traumatized = true
+  g.player.busy = null
+  g.companion.busy = null
+  bed.occupiedBy = null
+  g.setHour(22)
+  g.setNeed('player', 'hunger', 90)
+  g.setNeed('player', 'thirst', 90)
+  g.setNeed('player', 'bladder', 5)
+  g.setNeed('player', 'bowels', 5)
+  g.setNeed('player', 'fatigue', 10)
+  g.teleport('player', bed.pos.x + 0.5, bed.pos.z)
+  g.perform(`care:sleep:bed:${bed.uid}`)
+  const started = g.snapshot().actors.find((a) => a.id === 'player')!.trauma
+  check(started.active && started.goalH === 8 && started.elapsedH === 0 && started.accumulates === false, `bed goal is 8h from 22:00 (${started.goalH})`)
+  g.advance(90)
+  const mid = g.snapshot().actors.find((a) => a.id === 'player')!.trauma
+  check(mid.active && mid.elapsedH === 1.5, `trauma progress ${mid.elapsedH}h/${mid.goalH}h`)
+  g.yieldBusy(g.player, 'テストで起きた')
+  check(g.player.traumatized, 'waking early keeps trauma')
+  check(hasLog(g, '進捗は0に戻る'), 'wake logs the reset')
+  const reset = g.snapshot().actors.find((a) => a.id === 'player')!.trauma
+  check(!reset.active && reset.elapsedH === 0, 'progress is zero after waking')
+  g.perform(`care:sleep:bed:${bed.uid}`)
+  g.advance(485)
+  check(!g.player.traumatized, 'finishing the bed until 6:00 clears trauma')
+  check(hasLog(g, '6.5h/6.5h 完了'), 'completion logs the full fraction')
 
   const snap = JSON.parse(JSON.stringify(g.snapshot())) as { mode: string; dataFiles: unknown[]; actors: { needs: unknown }[] }
   check(snap.mode === 'field' && snap.dataFiles && snap.actors[0].needs, 'snapshot is json')

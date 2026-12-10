@@ -1,0 +1,42 @@
+{
+  "format": "sizeClass",
+  "formatVersion": 1,
+  "meta": { "referenceWidth": 1280, "referenceHeight": 720 },
+  "records": [
+    {
+      "id": "tiny",
+      "name": "特小型",
+      "category": "box",
+      "flavor": "基準画面での表示枠。画像が枠より小さければ原寸、大きければ収まるまで縮小する。",
+      "params": { "width": 128, "height": 128 }
+    },
+    {
+      "id": "small",
+      "name": "小型",
+      "category": "box",
+      "flavor": "基準画面での表示枠。画像が枠より小さければ原寸、大きければ収まるまで縮小する。",
+      "params": { "width": 256, "height": 256 }
+    },
+    {
+      "id": "medium",
+      "name": "中型",
+      "category": "box",
+      "flavor": "基準画面での表示枠。画像が枠より小さければ原寸、大きければ収まるまで縮小する。",
+      "params": { "width": 384, "height": 384 }
+    },
+    {
+      "id": "large",
+      "name": "大型",
+      "category": "box",
+      "flavor": "基準画面での表示枠。画像が枠より小さければ原寸、大きければ収まるまで縮小する。",
+      "params": { "width": 512, "height": 512 }
+    },
+    {
+      "id": "huge",
+      "name": "特大型",
+      "category": "box",
+      "flavor": "基準画面での表示枠。画像が枠より小さければ原寸、大きければ収まるまで縮小する。",
+      "params": { "width": 712, "height": 640 }
+    }
+  ]
+}

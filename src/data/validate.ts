@@ -74,6 +74,7 @@ export function buildContent(raws: RawFile[], schemas: RawFile[]): Content {
     tools: new Map<string, Rec>(),
     charas: new Map<string, Rec>(),
     races: new Map<string, Rec>(),
+    sizeClasses: new Map<string, Rec>(),
     landscapes: new Map<string, Rec>(),
     skills: new Map<string, Rec>(),
     magics: new Map<string, Rec>(),
@@ -89,6 +90,7 @@ export function buildContent(raws: RawFile[], schemas: RawFile[]): Content {
   const livestock: Rec[] = []
   const tuning = new Map<string, Rec>()
   let worldMeta = { size: 40, grid: 2 }
+  let sizeMeta = { referenceWidth: 1280, referenceHeight: 720 }
   let schemaFailed = false
 
   const fileToBucket: Record<string, Map<string, Rec> | 'dungeon' | 'world' | 'tuning' | 'care' | 'livestock' | 'chara'> = {
@@ -98,6 +100,7 @@ export function buildContent(raws: RawFile[], schemas: RawFile[]): Content {
     'tools.json': buckets.tools,
     'landscapes.json': buckets.landscapes,
     'races.json': buckets.races,
+    'sizeClasses.json': buckets.sizeClasses,
     'skills.json': buckets.skills,
     'magic.json': buckets.magics,
     'npcs.json': 'chara',
@@ -160,6 +163,13 @@ export function buildContent(raws: RawFile[], schemas: RawFile[]): Content {
       const meta = env.meta as { size?: number; grid?: number }
       worldMeta = { size: Number(meta?.size ?? 40), grid: Number(meta?.grid ?? 2) }
       places.push(...records)
+    } else if (raw.name === 'sizeClasses.json') {
+      const meta = env.meta as { referenceWidth?: number; referenceHeight?: number }
+      sizeMeta = {
+        referenceWidth: Number(meta?.referenceWidth ?? 1280),
+        referenceHeight: Number(meta?.referenceHeight ?? 720),
+      }
+      indexMap(raw.name, records, buckets.sizeClasses, errors)
     } else if (bucket instanceof Map) indexMap(raw.name, records, bucket, errors)
   }
 
@@ -175,6 +185,7 @@ export function buildContent(raws: RawFile[], schemas: RawFile[]): Content {
     dungeons,
     places,
     worldMeta,
+    sizeMeta,
     tuning,
     care,
     livestock,
@@ -195,6 +206,7 @@ export function buildContent(raws: RawFile[], schemas: RawFile[]): Content {
 function expectedSchema(file: string): string {
   if (file === 'landscapes.json') return 'landscape.schema.json'
   if (file === 'races.json') return 'race.schema.json'
+  if (file === 'sizeClasses.json') return 'sizeClass.schema.json'
   if (file === 'skills.json') return 'skill.schema.json'
   if (file === 'magic.json') return 'magic.schema.json'
   if (file === 'npcs.json' || file === 'player.json') return 'chara.schema.json'
@@ -363,8 +375,17 @@ function crossCheck(c: Content, errors: DataError[]) {
       if (!c.races.has(String(id))) errors.push(err('landscapes.json', `種族が未知です: ${String(id)}`, rec.id))
     }
   }
+  for (const rec of c.races.values()) {
+    const size = rec.params.sizeClass
+    if (typeof size !== 'string' || !c.sizeClasses.has(size)) {
+      errors.push(err('races.json', `sizeClass が未知です: ${String(size)}`, rec.id, '/params/sizeClass'))
+    }
+  }
   for (const rec of c.charas.values()) {
     if (rec.category !== 'monster') continue
+    if (rec.params.sizeClass != null && !c.sizeClasses.has(String(rec.params.sizeClass))) {
+      errors.push(err('npcs.json', `sizeClass が未知です: ${String(rec.params.sizeClass)}`, rec.id, '/params/sizeClass'))
+    }
     const race = c.races.get(String(rec.params.race ?? ''))
     if (!race) {
       errors.push(err('npcs.json', `種族が未知です: ${String(rec.params.race)}`, rec.id))

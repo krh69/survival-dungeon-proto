@@ -5,6 +5,7 @@ import { canonicalEdge, cellOf, shelterSets } from './shelter'
 import { strike } from './combat'
 import { DIR_JA, DIRS, DX, DY, generateMaze, OPP } from './dungeon'
 import { FALLBACK_PORTRAIT, monsterPortrait, racePortrait } from './images'
+import { uniformPortraitScale } from './portrait'
 import { mixSeed, pickFrom, rollFloor, scaleMonster } from './monsters'
 import { addItems, bestFood, countOf, removeItems, stackMaxOf, waterTotal } from './items'
 import {
@@ -24,7 +25,7 @@ import {
   tuningRec,
 } from './needs'
 import { Rng } from './rng'
-import type { Action, Actor, Busy, Cell, DirName, Entity, GameState, Vec3 } from './types'
+import type { Action, Actor, Busy, Cell, CombatState, DirName, Entity, GameState, Vec3 } from './types'
 
 function dist(a: Vec3, b: Vec3): number {
   return Math.hypot(a.x - b.x, a.z - b.z)
@@ -242,6 +243,7 @@ export class Game {
     else if (head === 'enter_cave') this.enterCave(actor)
     else if (head === 'stash_put') this.stashMove(actor, parts[1] ?? '', 'put')
     else if (head === 'stash_take') this.stashMove(actor, parts[1] ?? '', 'take')
+    else if (head === 'pickup') this.pickup(actor, parts[1] ?? '')
     else if (head === 'build') {
       const aim = this.aimCell()
       const edge = (parts[2] as DirName) || this.state.buildEdge
@@ -286,6 +288,9 @@ export class Game {
         actions.push({ id: 'care:wash:full', label: this.careName('wash', 'full'), enabled: true })
       }
       if (ent.category === 'cave' && d <= this.interactRange()) consider(`enter_cave`, `${ent.name}に入る`, d)
+      if (ent.category === 'drop' && d <= this.interactRange() && ent.charges > 0) {
+        consider(`pickup:${ent.uid}`, `${ent.name}を拾う`, d)
+      }
       if (ent.category === 'stash' && d <= this.interactRange()) {
         for (const stack of actor.inventory) {
           if (stack.id === actor.water.toolId) continue
@@ -460,6 +465,82 @@ export class Game {
     this.refreshShelter()
     this.log('action', replaced ? `${replaced.name}を${def.name}に置き換えた (${gx},${gz} ${edge})` : `設置 ${def.name} (${gx},${gz}${occupies === 'edge' ? ' ' + edge : ''})`)
     return true
+  }
+
+  removalTarget(x: number, z: number): Entity | null {
+    const g = this.content.worldMeta.grid
+    let best: Entity | null = null
+    let bd = g * 0.72
+    for (const ent of this.state.entities) {
+      if (!this.canDemolish(ent)) continue
+      const d = Math.hypot(ent.pos.x - x, ent.pos.z - z)
+      if (d < bd) {
+        bd = d
+        best = ent
+      }
+    }
+    return best
+  }
+
+  demolishAt(x: number, z: number): boolean {
+    if (!this.state.buildMode || this.state.mode !== 'field') return this.fail('建築モードではない')
+    const ent = this.removalTarget(x, z)
+    if (!ent) return this.fail('撤去できるものがない')
+    if (ent.occupiedBy) {
+      const sleeper = this.actorById(ent.occupiedBy)
+      if (sleeper?.busy) this.cancelBusy(sleeper, `${sleeper.name}は${ent.name}が撤去されて起きた`)
+      ent.occupiedBy = null
+    }
+    if (ent.category === 'stash') this.emptyStash(ent.pos)
+    else this.refundBuilding(ent)
+    this.state.entities = this.state.entities.filter((e) => e !== ent)
+    this.refreshShelter()
+    this.log('action', `撤去 ${ent.name} (${ent.gx ?? '-'},${ent.gz ?? '-'}${ent.edge ? ' ' + ent.edge : ''})`)
+    return true
+  }
+
+  private canDemolish(ent: Entity): boolean {
+    if (ent.source === 'building') return true
+    return ent.source === 'object' && ent.category === 'stash'
+  }
+
+  private refundBuilding(ent: Entity) {
+    const def = this.content.buildings.get(ent.defId)
+    if (!def) return
+    const rate = pNum(tuningRec(this.content, 'field'), 'demolishRefund')
+    for (const cost of stacks(def, 'cost')) {
+      const n = Math.floor(cost.n * rate + 1e-9)
+      if (n > 0) this.giveOrDrop(cost.id, n, ent.pos, '撤去の返却')
+    }
+  }
+
+  private emptyStash(pos: Vec3) {
+    const others = this.objectsByCategory('stash').filter((e) => Math.hypot(e.pos.x - pos.x, e.pos.z - pos.z) > 0.01)
+    if (others.length) {
+      this.log('action', '荷物の中身は残った箱に残る')
+      return
+    }
+    const stacks = this.state.stash.map((s) => ({ ...s }))
+    this.state.stash = []
+    for (const stack of stacks) this.giveOrDrop(stack.id, stack.n, pos, '荷物の取り出し')
+  }
+
+  private giveOrDrop(id: string, n: number, pos: Vec3, reason: string) {
+    const added = addItems(this.player.inventory, id, n, stackMaxOf(this.content, id))
+    if (added > 0) this.log('action', `${reason}: ${this.itemName(id)}x${added}`)
+    const left = n - added
+    if (left <= 0) return
+    this.state.entities.push(this.makeEntity({
+      uid: `drop${this.state.uidSerial++}`,
+      defId: id,
+      source: 'object',
+      category: 'drop',
+      name: this.itemName(id),
+      pos: { x: pos.x, y: 0, z: pos.z },
+      charges: left,
+      maxCharges: left,
+    }))
+    this.log('action', `${this.itemName(id)}x${left}は持ちきれず地面に落ちた`)
   }
 
   isIndoors(pos: Vec3): boolean {
@@ -700,6 +781,7 @@ export class Game {
         inParty: actor.inParty,
         traumatized: actor.traumatized,
         abducted: actor.abducted,
+        trauma: this.traumaView(actor),
         moveMul: round(actor.moveMul),
         detectionMul: round(actor.detectionMul),
       }
@@ -1386,7 +1468,9 @@ export class Game {
       mins = Math.max(1, ((actor.needs.fatigue ?? 0) / rate) * 60)
     } else if (typeof care.params.untilHour === 'number') mins = minutesUntil(this.state.timeMin, care.params.untilHour)
     else mins = pNum(care, 'minutes')
-    this.startBusy(actor, mins, care.name, 'care', { category, mode, stationUid: station?.uid ?? '' })
+    const payload: Record<string, string> = { category, mode, stationUid: station?.uid ?? '' }
+    if (mode === 'bed') payload.goalMin = String(mins)
+    this.startBusy(actor, mins, care.name, 'care', payload)
   }
 
   private enterCave(actor: Actor) {
@@ -1409,6 +1493,17 @@ export class Game {
         this.log('ai', `${c.name}が同行する`)
       }
     }
+  }
+
+  private pickup(actor: Actor, uid: string) {
+    const ent = this.findEntity(uid)
+    if (!ent || ent.category !== 'drop' || ent.charges <= 0) return
+    if (!this.near(actor, ent.pos)) return this.fail(`${ent.name}から遠い`)
+    const added = addItems(actor.inventory, ent.defId, ent.charges, stackMaxOf(this.content, ent.defId))
+    ent.charges -= added
+    if (added > 0) this.log('action', `${actor.name}は${ent.name}x${added}を拾った`)
+    if (ent.charges <= 0) this.state.entities = this.state.entities.filter((e) => e !== ent)
+    else this.log('action', `${ent.name}はまだ地面にある`)
   }
 
   private stashMove(actor: Actor, itemId: string, dir: 'put' | 'take') {
@@ -1557,8 +1652,16 @@ export class Game {
       identified: true,
       trueName: enemy.name,
       trueImage: monsterPortrait(enemy.id),
+      sizeClass: 'small',
+      sizeClassName: '小型',
+      boxWidth: 256,
+      boxHeight: 256,
+      displayScale: 1,
+      displayWidth: 256,
+      displayHeight: 256,
     }
     d.phase = 'combat'
+    this.bindPortrait(this.state.combat)
     this.maskEnemy()
     const bits = [
       enemy.skillName ? `技能${enemy.skillName}×${enemy.attackMul}` : '',
@@ -1596,10 +1699,50 @@ export class Game {
       identified: true,
       trueName: enemy.name,
       trueImage: monsterPortrait(enemy.id),
+      sizeClass: 'small',
+      sizeClassName: '小型',
+      boxWidth: 256,
+      boxHeight: 256,
+      displayScale: 1,
+      displayWidth: 256,
+      displayHeight: 256,
     }
     d.phase = 'combat'
+    this.bindPortrait(this.state.combat)
     this.maskEnemy()
     this.log('combat', `${d.rescue.name}: ${this.state.combat?.enemyName ?? enemy.name}が現れた (${d.rescue.x},${d.rescue.y})`)
+  }
+
+  private bindPortrait(combat: CombatState | null) {
+    if (!combat) return
+    const npc = this.content.charas.get(combat.enemyId)
+    const race = this.content.races.get(String(npc?.params.race ?? ''))
+    const id = typeof npc?.params.sizeClass === 'string'
+      ? npc.params.sizeClass
+      : typeof race?.params.sizeClass === 'string' ? race.params.sizeClass : 'small'
+    const rec = this.content.sizeClasses.get(id)
+    combat.sizeClass = id
+    combat.sizeClassName = rec?.name ?? id
+    combat.boxWidth = typeof rec?.params.width === 'number' ? rec.params.width : 256
+    combat.boxHeight = typeof rec?.params.height === 'number' ? rec.params.height : 256
+    combat.displayScale = 1
+    combat.displayWidth = combat.boxWidth
+    combat.displayHeight = combat.boxHeight
+  }
+
+  notePortraitScale(viewW: number, viewH: number) {
+    const combat = this.state.combat
+    if (!combat || combat.boxWidth <= 0) return
+    const scale = uniformPortraitScale([{ width: combat.boxWidth, height: combat.boxHeight }], viewW, viewH)
+    const dw = Math.round(combat.boxWidth * scale)
+    const dh = Math.round(combat.boxHeight * scale)
+    if (Math.abs(scale - combat.displayScale) < 0.01 && dw === combat.displayWidth) return
+    combat.displayScale = scale
+    combat.displayWidth = dw
+    combat.displayHeight = dh
+    if (scale < 0.999) {
+      this.log('combat', `表示スケール ${scale.toFixed(2)}（${combat.sizeClassName} ${combat.boxWidth}x${combat.boxHeight} → ${dw}x${dh}）`)
+    }
   }
 
   private maskEnemy() {
@@ -1974,6 +2117,7 @@ export class Game {
     else if (busy.kind === 'care') {
       const care = findCare(this.content, busy.payload.category ?? '', busy.payload.mode ?? '')
       if (!care) return
+      if (care.params.mode === 'bed' && actor.traumatized) this.logTrauma(actor, true, busy)
       applyCare(this, actor, care)
       if (care.params.mode === 'bed') this.stabilize(actor)
       this.log('action', `${actor.name}は${care.name}を終えた`)
@@ -2001,8 +2145,49 @@ export class Game {
     this.cancelBusy(actor, reason)
   }
 
+  traumaView(actor: Actor, busyOverride?: Busy | null): {
+    traumatized: boolean
+    active: boolean
+    accumulates: false
+    requires: 'bed-until-6'
+    elapsedMin: number
+    goalMin: number
+    elapsedH: number
+    goalH: number
+    label: string
+  } {
+    const busy = busyOverride === undefined ? actor.busy : busyOverride
+    const bed = !!busy && busy.kind === 'care' && busy.payload.category === 'sleep' && busy.payload.mode === 'bed'
+    const goalMin = bed ? Number(busy?.payload.goalMin ?? busy?.remainingMin ?? 0) : minutesUntil(this.state.timeMin, 6)
+    const remain = bed ? busy!.remainingMin : goalMin
+    const elapsedMin = bed ? Math.min(goalMin, Math.max(0, goalMin - remain)) : 0
+    const elapsedH = Math.round((elapsedMin / 60) * 10) / 10
+    const goalH = Math.round((goalMin / 60) * 10) / 10
+    const label = actor.traumatized ? `トラウマ 回復 ${elapsedH.toFixed(1)}h/${goalH.toFixed(1)}h` : ''
+    return {
+      traumatized: actor.traumatized,
+      active: bed && actor.traumatized,
+      accumulates: false,
+      requires: 'bed-until-6',
+      elapsedMin,
+      goalMin,
+      elapsedH,
+      goalH,
+      label,
+    }
+  }
+
+  private logTrauma(actor: Actor, done: boolean, busy?: Busy | null) {
+    const view = this.traumaView(actor, busy)
+    const hours = `${view.elapsedH.toFixed(1)}h/${view.goalH.toFixed(1)}h`
+    this.log('need', done
+      ? `${actor.name} トラウマ回復 ${hours} 完了`
+      : `${actor.name} トラウマ回復 ${hours} を中断。進捗は0に戻る`)
+  }
+
   private cancelBusy(actor: Actor, reason?: string) {
     if (!actor.busy) return
+    if (actor.busy.kind === 'care' && actor.busy.payload.mode === 'bed' && actor.traumatized) this.logTrauma(actor, false)
     const label = actor.busy.label
     const uid = actor.busy.payload.stationUid
     if (uid) {
