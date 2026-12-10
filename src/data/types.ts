@@ -36,6 +36,8 @@ export interface Content {
   landscapes: Map<string, Rec>
   skills: Map<string, Rec>
   magics: Map<string, Rec>
+  stats: Map<string, Rec>
+  traits: Map<string, Rec>
   buildings: Map<string, Rec>
   objects: Map<string, Rec>
   recipes: Map<string, Rec>

@@ -52,12 +52,23 @@
                   "equipment": {
                     "type": "object",
                     "additionalProperties": false,
-                    "required": ["weapon", "armor"],
                     "properties": {
-                      "weapon": { "type": "string", "minLength": 1 },
-                      "armor": { "type": "string", "minLength": 1 }
+                      "weapon": { "type": "string" },
+                      "shield": { "type": "string" },
+                      "head": { "type": "string" },
+                      "body": { "type": "string" },
+                      "arms": { "type": "string" },
+                      "legs": { "type": "string" },
+                      "feet": { "type": "string" },
+                      "accessory1": { "type": "string" },
+                      "accessory2": { "type": "string" },
+                      "underwear": { "type": "string" }
                     }
                   },
+                  "stats": { "type": "object", "additionalProperties": { "type": "number" } },
+                  "traits": { "type": "array", "items": { "type": "string" } },
+                  "skills": { "type": "array", "items": { "type": "string" } },
+                  "magic": { "type": "array", "items": { "type": "string" } },
                   "inventory": { "type": "array", "items": { "$ref": "#/$defs/stack" } },
                   "water": { "$ref": "#/$defs/water" }
                 }

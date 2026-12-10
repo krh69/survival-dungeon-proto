@@ -16,7 +16,7 @@
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
         "name": { "type": "string", "minLength": 1 },
-        "category": { "type": "string", "enum": ["time", "field", "combat", "penalty", "regen", "weather", "abduction", "trauma", "brew"] },
+        "category": { "type": "string", "enum": ["time", "field", "combat", "penalty", "regen", "weather", "abduction", "trauma", "brew", "growth", "formulas"] },
         "flavor": { "type": "string", "minLength": 1 },
         "tags": { "type": "array", "items": { "type": "string" } },
         "params": { "type": "object" }
@@ -188,6 +188,59 @@
                   "joinProgress": { "type": "number", "minimum": 0, "maximum": 1 },
                   "loiterMinutes": { "type": "number", "exclusiveMinimum": 0 },
                   "loiterIntervalMin": { "type": "number", "minimum": 0 }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "category": { "const": "growth" } }, "required": ["category"] },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": true,
+                "required": ["statBase", "hpPerVit", "attackPerStr", "hitPerAgi", "hitPerLuk", "defensePerVit", "magicPerInt", "magicPerPie", "skillPerLevel", "hitPerSkillLevel", "defensePerSkillLevel", "evasionPerSkillLevel", "magicPerLevel", "xpPerUse", "xpToLevelBase", "xpCapPerBattle", "weakerTierStep", "minXpScale", "craftXp"],
+                "properties": {
+                  "statBase": { "type": "number" },
+                  "hpPerVit": { "type": "number" },
+                  "attackPerStr": { "type": "number" },
+                  "hitPerAgi": { "type": "number" },
+                  "hitPerLuk": { "type": "number" },
+                  "defensePerVit": { "type": "number" },
+                  "magicPerInt": { "type": "number" },
+                  "magicPerPie": { "type": "number" },
+                  "skillPerLevel": { "type": "number", "minimum": 0 },
+                  "hitPerSkillLevel": { "type": "number", "minimum": 0 },
+                  "defensePerSkillLevel": { "type": "number", "minimum": 0 },
+                  "evasionPerSkillLevel": { "type": "number", "minimum": 0 },
+                  "magicPerLevel": { "type": "number", "minimum": 0 },
+                  "xpPerUse": { "type": "number", "minimum": 0 },
+                  "xpToLevelBase": { "type": "number", "exclusiveMinimum": 0 },
+                  "xpCapPerBattle": { "type": "number", "minimum": 0 },
+                  "weakerTierStep": { "type": "number", "minimum": 0 },
+                  "minXpScale": { "type": "number", "minimum": 0, "maximum": 1 },
+                  "craftXp": { "type": "number", "minimum": 0 }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "category": { "const": "formulas" } }, "required": ["category"] },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["meleeHit", "meleeDamage", "defense", "evasion", "spellHit", "spellPower"],
+                "properties": {
+                  "meleeHit": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+                  "meleeDamage": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+                  "defense": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+                  "evasion": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+                  "spellHit": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+                  "spellPower": { "type": "array", "minItems": 1, "items": { "type": "string" } }
                 }
               }
             }

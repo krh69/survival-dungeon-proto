@@ -8,6 +8,8 @@ export const DATA_FILES: { file: string; schema: string }[] = [
   { file: 'races.json', schema: 'race.schema.json' },
   { file: 'sizeClasses.json', schema: 'sizeClass.schema.json' },
   { file: 'skills.json', schema: 'skill.schema.json' },
+  { file: 'stats.json', schema: 'stat.schema.json' },
+  { file: 'traits.json', schema: 'trait.schema.json' },
   { file: 'magic.json', schema: 'magic.schema.json' },
   { file: 'npcs.json', schema: 'chara.schema.json' },
   { file: 'player.json', schema: 'chara.schema.json' },
@@ -36,6 +38,6 @@ export const REQUIRED_CARE: { category: string; mode: string }[] = [
   { category: 'sleep', mode: 'ground' },
 ]
 
-export const REQUIRED_TUNING = ['time', 'field', 'combat', 'penalty', 'regen', 'weather', 'abduction', 'trauma', 'brew']
+export const REQUIRED_TUNING = ['time', 'field', 'combat', 'penalty', 'regen', 'weather', 'abduction', 'trauma', 'brew', 'growth', 'formulas']
 
-export const BUILDING_FUNCTIONS = ['sleep', 'cook', 'boil', 'heat', 'relief_bladder', 'relief_bowels', 'brew']
+export const BUILDING_FUNCTIONS = ['sleep', 'cook', 'boil', 'heat', 'relief_bladder', 'relief_bowels', 'brew', 'craft']

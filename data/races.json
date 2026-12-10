@@ -38,7 +38,7 @@
         "attack": 5,
         "defense": 2,
         "hitBonus": 0,
-        "sizeClass": "large"
+        "sizeClass": "medium"
       }
     }
   ]

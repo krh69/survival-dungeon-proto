@@ -17,6 +17,13 @@
       "params": { "stackMax": 30 }
     },
     {
+      "id": "hide",
+      "name": "皮",
+      "category": "material",
+      "flavor": "獣から剥いだ皮。服や帽子の材料。",
+      "params": { "stackMax": 20 }
+    },
+    {
       "id": "berry",
       "name": "ベリー",
       "category": "food",
@@ -62,7 +69,7 @@
       "id": "berry_wine",
       "name": "ベリー酒",
       "category": "food",
-      "flavor": "樽で醇造したベリーの酒。心が少し軽くなる。酔いの細かい効果はまだない。",
+      "flavor": "樽で醸造したベリーの酒。心が少し軽くなる。酔いの細かい効果はまだない。",
       "params": { "stackMax": 10, "traumaHeal": 30, "use": { "hunger": 6, "bladder": 15 } }
     },
     {

@@ -30,14 +30,17 @@
               "params": {
                 "type": "object",
                 "additionalProperties": true,
-                "required": ["attack", "hitBonus", "range", "cooldownSec", "damageType", "equipSlot"],
+                "required": ["attack", "hitBonus", "range", "cooldownSec", "damageType", "equipSlot", "slot", "hands"],
                 "properties": {
                   "attack": { "type": "number" },
                   "hitBonus": { "type": "number" },
                   "range": { "type": "number", "minimum": 0 },
                   "cooldownSec": { "type": "number", "minimum": 0 },
                   "damageType": { "type": "string", "minLength": 1 },
-                  "equipSlot": { "type": "string", "minLength": 1 }
+                  "equipSlot": { "type": "string", "minLength": 1 },
+                  "slot": { "const": "weapon" },
+                  "hands": { "type": "integer", "enum": [1, 2] },
+                  "stackMax": { "type": "number", "minimum": 1 }
                 }
               }
             }

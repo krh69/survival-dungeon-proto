@@ -1,0 +1,12 @@
+{
+  "format": "stat",
+  "formatVersion": 1,
+  "records": [
+    { "id": "str", "name": "筋力", "category": "attribute", "flavor": "武器の攻撃に足される。", "params": { "key": "str" } },
+    { "id": "int", "name": "知力", "category": "attribute", "flavor": "呪文の威力に足される。", "params": { "key": "int" } },
+    { "id": "pie", "name": "信仰", "category": "attribute", "flavor": "呪文の威力に足される。", "params": { "key": "pie" } },
+    { "id": "vit", "name": "耐久", "category": "attribute", "flavor": "最大体力と防御に足される。", "params": { "key": "vit" } },
+    { "id": "agi", "name": "敏捷", "category": "attribute", "flavor": "命中に足される。", "params": { "key": "agi" } },
+    { "id": "luk", "name": "幸運", "category": "attribute", "flavor": "命中に少し足される。", "params": { "key": "luk" } }
+  ]
+}

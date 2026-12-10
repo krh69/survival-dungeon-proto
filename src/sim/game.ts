@@ -2,6 +2,24 @@ import { pBool, pNum, pObj, pStr, stacks, stacksOf, strList } from '../data/para
 import type { Content, Rec } from '../data/types'
 import { decide } from './ai'
 import { brewViews, tickBrew, tryFill } from './brew'
+import {
+  applyHpBonus,
+  beginAction,
+  combatProfile,
+  defenseTotal,
+  derivedStats,
+  equipItem,
+  grantCraftXp,
+  readEquipment,
+  readProgress,
+  readStats,
+  readTraits,
+  settleBattleXp,
+  unequipSlot,
+  EQUIP_SLOTS,
+  SLOT_LABEL,
+  gearRecord,
+} from './party'
 import { canonicalEdge, cellOf, shelterSets } from './shelter'
 import { strike } from './combat'
 import { DIR_JA, DIRS, DX, DY, generateMaze, OPP } from './dungeon'
@@ -393,6 +411,33 @@ export class Game {
     return out
   }
 
+  isGear(itemId: string): boolean {
+    return !!gearRecord(this, itemId)
+  }
+
+  equipGear(fromId: string, wearerId: string, itemId: string): boolean {
+    const from = this.actorById(fromId)
+    const wearer = this.actorById(wearerId)
+    if (!from || !wearer || from.abducted || wearer.abducted) return false
+    if (from !== wearer) {
+      const nearCompanion = this.inventoryPartners().some((p) => p.kind === 'companion')
+      if ((from.id === 'companion' || wearer.id === 'companion') && !nearCompanion) return this.fail('仲間が遠い')
+      if (!removeItems(from.inventory, itemId, 1)) return this.fail(`${this.itemName(itemId)}がない`)
+      addItems(wearer.inventory, itemId, 1, stackMaxOf(this.content, itemId))
+    }
+    const err = equipItem(this, wearer, itemId)
+    if (err) return this.fail(err)
+    return true
+  }
+
+  unequipGear(wearerId: string, slot: string): boolean {
+    const wearer = this.actorById(wearerId)
+    if (!wearer) return false
+    const err = unequipSlot(this, wearer, slot)
+    if (err) return this.fail(err)
+    return true
+  }
+
   transferItem(from: string, to: string, itemId: string): boolean {
     if (from === to) return false
     const ctx = this.inventoryContext()
@@ -716,6 +761,7 @@ export class Game {
         d.x = x
         d.y = y
         d.phase = 'explore'
+        if (this.state.combat) settleBattleXp(this, this.state.combat)
         this.state.combat = null
         this.log('debug', `階段へ移動 (${x},${y})`)
         return
@@ -759,14 +805,13 @@ export class Game {
   }
 
   itemName(id: string): string {
-    return this.content.consumables.get(id)?.name ?? this.content.tools.get(id)?.name ?? this.content.weapons.get(id)?.name ?? id
+    return this.content.consumables.get(id)?.name ?? this.content.tools.get(id)?.name ?? this.content.weapons.get(id)?.name ?? this.content.armor.get(id)?.name ?? id
   }
 
   snapshot() {
     const clock = this.clock()
     const packActor = (actor: Actor) => {
-      const weapon = this.content.weapons.get(actor.equipment.weapon)
-      const armor = this.content.armor.get(actor.equipment.armor)
+      const profile = combatProfile(this, actor, null)
       return {
         id: actor.id,
         name: actor.name,
@@ -781,13 +826,20 @@ export class Game {
         inventory: actor.inventory.map((s) => ({ ...s })),
         water: { toolId: actor.water.toolId, contentsMl: { ...actor.water.contentsMl } },
         equipment: {
-          weapon: actor.equipment.weapon,
-          armor: actor.equipment.armor,
-          weaponName: weapon?.name ?? '',
-          armorName: armor?.name ?? '',
-          attack: weapon ? pNum(weapon, 'attack') : 0,
-          defense: armor ? pNum(armor, 'defense') : 0,
+          slots: EQUIP_SLOTS.map((slot) => ({
+            id: slot,
+            label: SLOT_LABEL[slot],
+            item: actor.equipment[slot],
+            name: actor.equipment[slot] ? this.itemName(actor.equipment[slot]) : '',
+          })),
+          attack: profile.attack,
+          defense: profile.defense,
+          hitBonus: profile.hitBonus,
         },
+        stats: derivedStats(this, actor).stats,
+        traits: actor.traits.map((id) => ({ id, name: this.content.traits.get(id)?.name ?? id })),
+        skills: Object.entries(actor.skills).map(([id, row]) => ({ id, name: this.content.skills.get(id)?.name ?? id, level: row.level, xp: Math.round(row.xp * 10) / 10 })),
+        magic: Object.entries(actor.magic).map(([id, row]) => ({ id, name: this.content.magics.get(id)?.name ?? id, level: row.level, xp: Math.round(row.xp * 10) / 10 })),
         aiGoal: actor.aiGoal,
         busy: actor.busy?.label ?? null,
         inParty: actor.inParty,
@@ -953,9 +1005,8 @@ export class Game {
       }
     }
     const water = chara.params.water as { tool?: string; contentsMl?: Record<string, number> } | undefined
-    const eq = chara.params.equipment as { weapon?: string; armor?: string } | undefined
     const temp0 = typeof chara.params.bodyTemp === 'number' ? chara.params.bodyTemp : pNum(temperatureRec(this.content), 'initial')
-    return {
+    const actor: Actor = {
       id: chara.id,
       charaId: chara.id,
       name: chara.name,
@@ -970,7 +1021,11 @@ export class Game {
       debuffs: [],
       inventory: stacksOf(chara.params.inventory).map((s) => ({ ...s })),
       water: { toolId: water?.tool ?? '', contentsMl: { ...(water?.contentsMl ?? {}) } },
-      equipment: { weapon: eq?.weapon ?? '', armor: eq?.armor ?? '' },
+      equipment: readEquipment(chara.params.equipment),
+      stats: readStats(chara.params.stats),
+      traits: readTraits(chara.params.traits),
+      skills: readProgress(chara.params.skills),
+      magic: readProgress(chara.params.magic),
       busy: null,
       aiGoal: '',
       aiAction: null,
@@ -984,6 +1039,8 @@ export class Game {
       moveMul: 1,
       detectionMul: 1,
     }
+    applyHpBonus(actor, derivedStats(this, actor).hpBonus)
+    return actor
   }
 
   private makeEntity(partial: Partial<Entity> & Pick<Entity, 'uid' | 'defId' | 'source' | 'category' | 'name' | 'pos'>): Entity {
@@ -1297,6 +1354,7 @@ export class Game {
     const was = this.state.mode === 'dungeon'
     const cave = this.state.entities.find((e) => e.category === 'cave')
     this.state.mode = 'field'
+    if (this.state.combat) settleBattleXp(this, this.state.combat)
     this.state.combat = null
     this.state.dungeon = null
     if (was && cave) this.player.pos = { x: cave.pos.x + 1.6, y: 0, z: cave.pos.z }
@@ -1352,11 +1410,12 @@ export class Game {
     if (!ent || !def || !weapon || !ent.alive || def.params.huntable !== true) return
     if (actor.attackCd > 0) return this.fail('まだ振りかぶれない')
     if (dist(actor.pos, ent.pos) > pNum(weapon, 'range')) return this.fail(`${ent.name}に届かない`)
+    const profile = combatProfile(this, actor, null)
     const result = strike(this, {
       name: actor.name,
-      attack: pNum(weapon, 'attack'),
-      hitBonus: pNum(weapon, 'hitBonus'),
-      via: weapon.name,
+      attack: profile.attack,
+      hitBonus: profile.hitBonus,
+      via: profile.via,
     }, { name: def.name, defense: pNum(def, 'defense') })
     actor.attackCd = pNum(weapon, 'cooldownSec')
     ent.hp -= result.damage
@@ -1403,7 +1462,7 @@ export class Game {
     if (!this.functionsOf(station).includes(String(recipe.params.stationFunction))) return this.fail('この設備ではできない')
     if (!this.near(actor, station.pos)) return this.fail(`${station.name}から遠い`)
     if (recipe.params.requireLit === true && !station.lit) return this.fail('火がついていない')
-    if (recipe.category === 'cook') {
+    if (recipe.category === 'cook' || recipe.category === 'craft') {
       for (const s of stacks(recipe, 'input')) {
         if (countOf(actor.inventory, s.id) < s.n) return this.fail(`${recipe.name}の材料が足りない`)
       }
@@ -1419,7 +1478,7 @@ export class Game {
     const station = this.findEntity(uid)
     if (!recipe || !station) return
     if (recipe.params.requireLit === true && !station.lit) return this.fail(`${recipe.name}は火が消えて失敗した`)
-    if (recipe.category === 'cook') {
+    if (recipe.category === 'cook' || recipe.category === 'craft') {
       for (const s of stacks(recipe, 'input')) {
         if (countOf(actor.inventory, s.id) < s.n) return this.fail(`${recipe.name}の材料が足りない`)
       }
@@ -1428,6 +1487,7 @@ export class Game {
         const added = addItems(actor.inventory, s.id, s.n, stackMaxOf(this.content, s.id))
         this.log('action', `${actor.name}は${recipe.name}で${this.itemName(s.id)}x${added}`)
       }
+      grantCraftXp(this, actor)
       return
     }
     const liquid = recipe.params.liquid as { from: string; to: string; all?: boolean }
@@ -1684,6 +1744,8 @@ export class Game {
       displayScale: 1,
       displayWidth: 256,
       displayHeight: 256,
+      tier: d.tier,
+      uses: {},
     }
     d.phase = 'combat'
     this.bindPortrait(this.state.combat)
@@ -1731,6 +1793,8 @@ export class Game {
       displayScale: 1,
       displayWidth: 256,
       displayHeight: 256,
+      tier: d.tier,
+      uses: {},
     }
     d.phase = 'combat'
     this.bindPortrait(this.state.combat)
@@ -1943,6 +2007,7 @@ export class Game {
       d.x = d.prevX
       d.y = d.prevY
       d.phase = 'explore'
+      if (this.state.combat) settleBattleXp(this, this.state.combat)
       this.state.combat = null
       this.log('combat', '逃走した')
       return
@@ -1957,14 +2022,14 @@ export class Game {
 
   private playerStrike() {
     const combat = this.state.combat
-    const weapon = this.content.weapons.get(this.player.equipment.weapon)
     const enemy = combat ? this.content.charas.get(combat.enemyId) : undefined
-    if (!combat || !weapon || !enemy) return
+    if (!combat || !enemy) return
+    const profile = combatProfile(this, this.player, beginAction(combat))
     const result = strike(this, {
       name: this.player.name,
-      attack: pNum(weapon, 'attack'),
-      hitBonus: pNum(weapon, 'hitBonus'),
-      via: weapon.name,
+      attack: profile.attack,
+      hitBonus: profile.hitBonus,
+      via: profile.via,
     }, { name: enemy.name, defense: combat.enemyDefense })
     combat.enemyHp -= result.damage
     if (result.damage > 0) this.revealEnemy()
@@ -1978,11 +2043,12 @@ export class Game {
     const enemy = this.content.charas.get(combat.enemyId)
     if (!chara || !enemy) return
     this.log('ai', `${actor.name}は攻撃する`)
+    const profile = combatProfile(this, actor, beginAction(combat))
     const result = strike(this, {
       name: actor.name,
-      attack: pNum(chara, 'unarmedAttack'),
-      hitBonus: pNum(chara, 'unarmedHitBonus'),
-      via: '素手',
+      attack: profile.attack,
+      hitBonus: profile.hitBonus,
+      via: profile.via,
     }, { name: combat.enemyName, defense: combat.enemyDefense })
     combat.enemyHp -= result.damage
   }
@@ -2006,19 +2072,14 @@ export class Game {
       if (roll < chance) {
         this.abductCompanion(target, '倒れているところを狙われた')
         if (this.state.dungeon) this.state.dungeon.phase = 'explore'
+        if (this.state.combat) settleBattleXp(this, this.state.combat)
         this.state.combat = null
         this.log('combat', '仲間が連れ去られ、戦闘が終わった')
       } else this.log('combat', `${target.name}は連れ去られなかった`)
       return
     }
     const bonus = combat.defending ? pNum(tuningRec(this.content, 'combat'), 'defendBonus') : 0
-    let defense = 0
-    if (target.category === 'avatar') {
-      const armor = this.content.armor.get(target.equipment.armor)
-      defense = armor ? pNum(armor, 'defense') : 0
-    } else {
-      defense = pNum(this.content.charas.get(target.charaId)!, 'defense')
-    }
+    const defense = defenseTotal(this, target, beginAction(combat))
     let attack = combat.enemyAttack * combat.attackMul + combat.magicPower
     const via = [combat.skillName, combat.magicName].filter(Boolean).join('+') || combat.enemyName
     const result = strike(this, {
@@ -2065,6 +2126,7 @@ export class Game {
       d.cells[d.y][d.x].checked = true
     }
     const rescue = combat?.rescue === true
+    if (combat) settleBattleXp(this, combat)
     this.state.combat = null
     this.log('combat', `${name}を倒した`)
     if (rescue) {

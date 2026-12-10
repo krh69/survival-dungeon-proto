@@ -67,7 +67,7 @@ export function brewViews(game: Game): BrewView[] {
       brewing,
       queued,
       progress: shown,
-      line: `${panel}樽 ${barrels}　醇造中${brewing}・次回待ち${queued}　${pct}%`,
+      line: `${panel}樽 ${barrels}　醸造中${brewing}・次回待ち${queued}　${pct}%`,
     })
   }
   return out
@@ -79,7 +79,7 @@ export function brewRunning(game: Game): boolean {
 
 export function tryFill(game: Game, actor: Actor, ent: Entity, recipeId: string): string | null {
   const recipe = game.content.recipes.get(recipeId)
-  if (!recipe || recipe.category !== 'brew') return '醇造のレシピではない'
+  if (!recipe || recipe.category !== 'brew') return '醸造のレシピではない'
   const def = game.content.buildings.get(ent.defId)
   const fns = Array.isArray(def?.params.functions) ? (def.params.functions as string[]) : []
   if (!fns.includes('brew')) return '樽ではない'
@@ -113,7 +113,7 @@ export function tryFill(game: Game, actor: Actor, ent: Entity, recipeId: string)
     if (!brew.running) {
       brew.running = true
       brew.elapsedMin = 0
-      game.log('action', `醇造開始 ${recipe.name}`)
+      game.log('action', `醸造開始 ${recipe.name}`)
     }
     game.log('action', `${name}樽が今の回に参加`)
   } else {
@@ -150,7 +150,7 @@ function finishCycle(game: Game, brew: { recipeId: string; elapsedMin: number; r
   if (batches > 0) {
     const made: { id: string; n: number }[] = []
     for (const out of stacks(recipe, 'output')) made.push({ id: out.id, n: out.n * batches })
-    game.log('action', `醇造完了 ${recipe.name} x${made.reduce((sum, row) => sum + row.n, 0)}`)
+    game.log('action', `醸造完了 ${recipe.name} x${made.reduce((sum, row) => sum + row.n, 0)}`)
     for (const row of made) {
       const put = deliver(game, row.id, row.n)
       const left = row.n - put
@@ -160,7 +160,7 @@ function finishCycle(game: Game, brew: { recipeId: string; elapsedMin: number; r
         game.log('action', `樽に残った ${game.itemName(row.id)} x${left}`)
       }
     }
-  } else game.log('action', `醇造の余りが残った ${recipe.name}`)
+  } else game.log('action', `醸造の余りが残った ${recipe.name}`)
   mergeQueued(brew)
   const more = brew.brewingUids.length > 0 || brewYield(brew.current, needs).batches > 0
   brew.running = more

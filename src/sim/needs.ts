@@ -92,9 +92,9 @@ export function perceivedTemp(game: Game, actor: Actor): number {
     if (Math.hypot(dx, dz) <= pNum(b, 'heatRange')) bonus = Math.max(bonus, pNum(b, 'heatBonus'))
   }
   let cold = 0
-  if (actor.equipment.armor) {
-    const armor = game.content.armor.get(actor.equipment.armor)
-    if (armor) cold = pNum(armor, 'coldResist')
+  for (const slot of ['shield', 'head', 'body', 'arms', 'legs', 'feet', 'accessory1', 'accessory2', 'underwear'] as const) {
+    const piece = game.content.armor.get(actor.equipment[slot])
+    if (piece) cold += pNum(piece, 'coldResist')
   }
   return felt + bonus + cold
 }

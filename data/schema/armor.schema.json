@@ -16,24 +16,26 @@
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
         "name": { "type": "string", "minLength": 1 },
-        "category": { "type": "string", "enum": ["body"] },
+        "category": { "type": "string", "enum": ["body", "shield", "head", "arms", "legs", "feet", "accessory", "underwear"] },
         "flavor": { "type": "string", "minLength": 1 },
         "tags": { "type": "array", "items": { "type": "string" } },
         "params": { "type": "object" }
       },
       "allOf": [
         {
-          "if": { "properties": { "category": { "const": "body" } }, "required": ["category"] },
+          "if": { "properties": { "category": { "enum": ["body", "shield", "head", "arms", "legs", "feet", "accessory", "underwear"] } }, "required": ["category"] },
           "then": {
             "properties": {
               "params": {
                 "type": "object",
                 "additionalProperties": true,
-                "required": ["defense", "equipSlot", "coldResist"],
+                "required": ["defense", "equipSlot", "slot", "coldResist"],
                 "properties": {
                   "defense": { "type": "number" },
                   "equipSlot": { "type": "string", "minLength": 1 },
-                  "coldResist": { "type": "number" }
+                  "slot": { "type": "string", "enum": ["shield", "head", "body", "arms", "legs", "feet", "accessory", "underwear"] },
+                  "coldResist": { "type": "number" },
+                  "stackMax": { "type": "number", "minimum": 1 }
                 }
               }
             }

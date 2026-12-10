@@ -24,6 +24,24 @@ export interface ActiveDebuff {
   remainingMin: number | null
 }
 
+export interface Equipment {
+  weapon: string
+  shield: string
+  head: string
+  body: string
+  arms: string
+  legs: string
+  feet: string
+  accessory1: string
+  accessory2: string
+  underwear: string
+}
+
+export interface SkillProgress {
+  level: number
+  xp: number
+}
+
 export interface Actor {
   id: string
   charaId: string
@@ -39,7 +57,11 @@ export interface Actor {
   debuffs: ActiveDebuff[]
   inventory: Stack[]
   water: { toolId: string; contentsMl: Record<string, number> }
-  equipment: { weapon: string; armor: string }
+  equipment: Equipment
+  stats: Record<string, number>
+  traits: string[]
+  skills: Record<string, SkillProgress>
+  magic: Record<string, SkillProgress>
   busy: Busy | null
   aiGoal: string
   aiAction: string | null
@@ -151,6 +173,8 @@ export interface CombatState {
   displayScale: number
   displayWidth: number
   displayHeight: number
+  tier: number
+  uses: Record<string, number>
 }
 
 export interface BrewState {

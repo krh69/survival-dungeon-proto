@@ -32,7 +32,7 @@
       "id": "brew_berry_wine",
       "name": "ベリー酒",
       "category": "brew",
-      "flavor": "清水とベリーを樽で醇造する。同じ酒の樽は一つの時間を共有する。",
+      "flavor": "清水とベリーを樽で醸造する。同じ酒の樽は一つの時間を共有する。",
       "params": {
         "stationFunction": "brew",
         "minutes": 240,
@@ -40,6 +40,78 @@
         "liquid": { "id": "clean_water", "ml": 400 },
         "input": [{ "id": "berry", "n": 4 }],
         "output": [{ "id": "berry_wine", "n": 1 }]
+      }
+    },
+    {
+      "id": "craft_stone_knife",
+      "name": "石のナイフを作る",
+      "category": "craft",
+      "flavor": "作業台で石と木からナイフを組む。",
+      "params": {
+        "stationFunction": "craft",
+        "minutes": 12,
+        "input": [{ "id": "wood", "n": 1 }, { "id": "stone", "n": 1 }],
+        "output": [{ "id": "stone_knife", "n": 1 }]
+      }
+    },
+    {
+      "id": "craft_wood_spear",
+      "name": "木の槍を作る",
+      "category": "craft",
+      "flavor": "作業台で長い木を槍にする。",
+      "params": {
+        "stationFunction": "craft",
+        "minutes": 12,
+        "input": [{ "id": "wood", "n": 3 }],
+        "output": [{ "id": "wood_spear", "n": 1 }]
+      }
+    },
+    {
+      "id": "craft_clothes",
+      "name": "旅人の服を作る",
+      "category": "craft",
+      "flavor": "作業台で皮を服に縫う。",
+      "params": {
+        "stationFunction": "craft",
+        "minutes": 12,
+        "input": [{ "id": "hide", "n": 2 }],
+        "output": [{ "id": "traveler_clothes", "n": 1 }]
+      }
+    },
+    {
+      "id": "craft_underwear",
+      "name": "下着を作る",
+      "category": "craft",
+      "flavor": "作業台で皮を薄い下着にする。",
+      "params": {
+        "stationFunction": "craft",
+        "minutes": 8,
+        "input": [{ "id": "hide", "n": 1 }],
+        "output": [{ "id": "cloth_underwear", "n": 1 }]
+      }
+    },
+    {
+      "id": "craft_shield",
+      "name": "木の盾を作る",
+      "category": "craft",
+      "flavor": "作業台で板を盾に組む。",
+      "params": {
+        "stationFunction": "craft",
+        "minutes": 12,
+        "input": [{ "id": "wood", "n": 2 }],
+        "output": [{ "id": "wooden_shield", "n": 1 }]
+      }
+    },
+    {
+      "id": "craft_cap",
+      "name": "革の帽子を作る",
+      "category": "craft",
+      "flavor": "作業台で皮と木を帽子にする。",
+      "params": {
+        "stationFunction": "craft",
+        "minutes": 10,
+        "input": [{ "id": "hide", "n": 1 }, { "id": "wood", "n": 1 }],
+        "output": [{ "id": "leather_cap", "n": 1 }]
       }
     },
     {

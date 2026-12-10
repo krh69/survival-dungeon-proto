@@ -10,6 +10,10 @@ export function stackMaxOf(content: Content, id: string): number {
   if (c && typeof c.params.stackMax === 'number') return c.params.stackMax
   const t = content.tools.get(id)
   if (t && typeof t.params.stackMax === 'number') return t.params.stackMax
+  const w = content.weapons.get(id)
+  if (w && typeof w.params.stackMax === 'number') return w.params.stackMax
+  const a = content.armor.get(id)
+  if (a && typeof a.params.stackMax === 'number') return a.params.stackMax
   return 1
 }
 

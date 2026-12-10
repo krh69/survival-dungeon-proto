@@ -20,12 +20,11 @@ export class Overlay {
   update() {
     const game = this.game
     const clock = game.clock()
-    const weapon = game.content.weapons.get(game.player.equipment.weapon)
-    const armor = game.content.armor.get(game.player.equipment.armor)
     const top = document.getElementById('topbar')
     if (top) {
+      const gear = game.snapshot().actors.find((a) => a.id === 'player')?.equipment
       top.innerHTML = `<b>${clock.label}</b>　気温 ${clock.ambient.toFixed(1)}℃　${game.state.mode === 'dungeon' ? 'ダンジョン' : 'フィールド'}<br>`
-        + `HP ${game.player.hp.toFixed(0)}/${game.player.maxHp}　${weapon?.name ?? '素手'} / ${armor?.name ?? 'なし'}<br>`
+        + `HP ${game.player.hp.toFixed(0)}/${game.player.maxHp}　攻${gear?.attack ?? 0} 防${gear?.defense ?? 0}<br>`
         + `<span class="hint">${esc(flavorLine(game))}</span>`
     }
     const run = document.getElementById('runstate')
@@ -100,6 +99,7 @@ export class Overlay {
       + `<button data-cmd="json">状態JSON</button><button data-cmd="reset">リセット</button><button data-cmd="deer">鹿を復活</button>`
       + `<button data-cmd="ambush">強制奇襲</button><button data-cmd="defeat">強制敗北</button></div>`
       + `<h2>ログ</h2><div id="log"></div>`
+      + `<details><summary>能力</summary><div id="dyn-party"></div></details>`
       + `<details><summary>データ検証</summary><span class="ok">データ検証 OK</span><br>${files}</details>`
       + `<details><summary>エンティティ</summary><div class="ent" id="dyn-ent"></div></details>`
       + `<details><summary>荷物 / ダンジョン</summary><div id="dyn-extra"></div></details>`
@@ -154,7 +154,7 @@ export class Overlay {
       const deb = actor.debuffs.map((d) => d.name).join(', ') || 'なし'
       const where = game.shelterWord(game.state.actors.find((a) => a.id === id)?.pos ?? game.player.pos)
       host.innerHTML = `HP ${actor.hp}/${actor.maxHp}　体温 ${actor.bodyTemp}（体感 ${actor.perceivedTemp}）　${where}　検知x${actor.detectionMul}<br>`
-        + `装備 ${esc(actor.equipment.weaponName)} 攻${actor.equipment.attack} / ${esc(actor.equipment.armorName)} 防${actor.equipment.defense}<br>`
+        + `装備 ${actor.equipment.slots.filter((s) => s.item).map((s) => `${esc(s.label)}:${esc(s.name)}`).join(' ') || 'なし'} 攻${actor.equipment.attack} 防${actor.equipment.defense}<br>`
         + `AI ${esc(actor.aiGoal || '-')} ${actor.busy ? '作業:' + esc(actor.busy) : ''} ${actor.traumatized ? 'トラウマ' : ''} ${actor.inParty ? '同行' : ''}<br>`
         + `デバフ ${esc(deb)}<br>所持 ${esc(inv)}<br>水 ${esc(water)}`
       for (const [need, value] of Object.entries(actor.needs)) {
@@ -202,6 +202,16 @@ export class Overlay {
     const pause = document.querySelector('button[data-cmd="pause"]')
     if (pause) pause.textContent = snap.paused ? '再生' : '停止'
     this.fillLog()
+    const party = document.getElementById('dyn-party')
+    if (party) {
+      party.innerHTML = snap.actors.filter((a) => a.category === 'avatar' || a.category === 'companion').map((a) => {
+        const stats = Object.entries(a.stats).map(([k, v]) => `${k.toUpperCase()}${v}`).join(' ')
+        const traits = a.traits.map((t) => t.name).join('、') || 'なし'
+        const skills = a.skills.map((s) => `${s.name}${s.level}(${s.xp})`).join(' ')
+        const magic = a.magic.map((s) => `${s.name}${s.level}(${s.xp})`).join(' ') || 'なし'
+        return `<b>${esc(a.name)}</b> ${esc(stats)}<br>特性 ${esc(traits)}<br>技能 ${esc(skills)}<br>魔法 ${esc(magic)}`
+      }).join('<br>')
+    }
   }
 
   toggleInventory() {
@@ -248,6 +258,7 @@ export class Overlay {
       : selected?.kind === 'stash'
         ? game.state.stash
         : []
+    const slotsOf = (id: string) => game.snapshot().actors.find((a) => a.id === id)?.equipment.slots ?? []
     const sig = JSON.stringify({
       p: game.player.inventory,
       r: rightStacks,
@@ -255,6 +266,8 @@ export class Overlay {
       selected: selected?.kind ?? '',
       auto: this.partnerKind == null,
       pick: this.picked,
+      slots: slotsOf('player'),
+      cslots: selected?.kind === 'companion' ? slotsOf('companion') : [],
     })
     if (sig === this.invKey) return
     this.invKey = sig
@@ -263,10 +276,19 @@ export class Overlay {
     const list = (from: string, stacks: { id: string; n: number }[]) =>
       stacks.map((s) => row(from, s.id, s.n)).join('') || '<span class="hint">空</span>'
     const tabHint = partners.length > 1 ? `<div class="hint">Tab: 相手を切替</div>` : ''
+    const slotRow = (who: string) => `<div class="row">${slotsOf(who).map((s) => `<button class="inv-item" data-unequip="${esc(who)}" data-slot="${esc(s.id)}">${esc(s.label)}:${esc(s.name || '—')}</button>`).join('')}</div>`
     const right = selected
-      ? `<div class="inv-pane"><h3>${esc(selected.name)}</h3>${tabHint}<div class="row">${list(selected.kind, rightStacks)}</div></div>`
+      ? `<div class="inv-pane"><h3>${esc(selected.name)}</h3>${tabHint}${selected.kind === 'companion' ? slotRow('companion') : ''}<div class="row">${list(selected.kind, rightStacks)}</div></div>`
       : ''
-    host.innerHTML = `<div class="inv-pane"><h3>${esc(game.player.name)}</h3><div class="row">${list('player', game.player.inventory)}</div></div>${right}`
+    host.innerHTML = `<div class="inv-pane"><h3>${esc(game.player.name)}</h3>${slotRow('player')}<div class="row">${list('player', game.player.inventory)}</div></div>${right}`
+    host.querySelectorAll('button[data-unequip]').forEach((btn) => {
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation()
+        const el = btn as HTMLButtonElement
+        game.unequipGear(el.dataset.unequip ?? '', el.dataset.slot ?? '')
+        this.invKey = ''
+      })
+    })
     host.querySelectorAll('button[data-item]').forEach((btn) => {
       btn.addEventListener('click', (ev) => {
         ev.stopPropagation()
@@ -285,12 +307,17 @@ export class Overlay {
     }
     const item = game.content.consumables.get(this.picked.id)
     const food = item?.category === 'food' && this.picked.from === 'player'
+    const gear = game.isGear(this.picked.id)
     const toOther = this.picked.from === 'player' && selected
       ? selected.kind === 'companion' ? '仲間に渡す' : '荷物に預ける'
       : ''
+    const equipSelf = gear && (this.picked.from === 'player' || this.picked.from === 'companion')
+    const equipMate = gear && this.picked.from === 'player' && selected?.kind === 'companion'
     pop.hidden = false
     pop.innerHTML = `<b>${esc(game.itemName(this.picked.id))}</b>`
       + (food ? `<button data-do="eat">食べる</button>` : '')
+      + (equipSelf ? `<button data-do="equip">装備する</button>` : '')
+      + (equipMate ? `<button data-do="equip-mate">仲間に装備</button>` : '')
       + (toOther ? `<button data-do="to-other">${toOther}</button>` : '')
       + (this.picked.from !== 'player' ? `<button data-do="to-player">自分の所持へ</button>` : '')
       + `<button data-do="close">閉じる</button>`
@@ -301,6 +328,8 @@ export class Overlay {
         const pick = this.picked
         if (!pick) return
         if (op === 'eat') game.perform(`eat:${pick.id}`)
+        else if (op === 'equip') game.equipGear(pick.from, pick.from, pick.id)
+        else if (op === 'equip-mate') game.equipGear('player', 'companion', pick.id)
         else if (op === 'to-other' && selected) game.transferItem(pick.from, selected.kind, pick.id)
         else if (op === 'to-player') game.transferItem(pick.from, 'player', pick.id)
         this.picked = null

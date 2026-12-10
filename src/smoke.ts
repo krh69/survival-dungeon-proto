@@ -119,7 +119,7 @@ function readRaw(): { raws: RawFile[]; schemas: RawFile[] } {
 function main() {
   const loaded = loadGameDataFromDisk()
   check(loaded.ok, `data should validate: ${loaded.errors.map((e) => e.message).join('; ')}`)
-  check(loaded.weapons.size === 1, 'one weapon')
+  check(loaded.weapons.size === 2, 'knife and spear')
   check(loaded.charas.has('goblin') && loaded.charas.has('companion') && loaded.charas.has('deer'), 'npcs share chara format')
   check(loaded.races.has('goblin') && loaded.races.has('ant') && loaded.races.has('porx') && loaded.landscapes.size === 5, 'races and five landscapes')
   check(loaded.sizeClasses.get('tiny')?.params.width === 128 && loaded.sizeClasses.get('small')?.params.width === 256, 'tiny and small boxes')
@@ -127,7 +127,11 @@ function main() {
   check(loaded.sizeClasses.get('huge')?.params.width === 712 && loaded.sizeClasses.get('huge')?.params.height === 640, 'huge box')
   check(loaded.sizeMeta.referenceWidth === 1280 && loaded.sizeMeta.referenceHeight === 720, 'size reference viewport')
   check(loaded.races.get('goblin')?.params.sizeClass === 'small', 'goblin is small')
-  check(loaded.races.get('ant')?.params.sizeClass === 'medium' && loaded.races.get('porx')?.params.sizeClass === 'large', 'ant medium, porx large')
+  check(loaded.races.get('ant')?.params.sizeClass === 'medium' && loaded.races.get('porx')?.params.sizeClass === 'medium', 'ant and porx are medium')
+  const hitSkills = loaded.tuning.get('formulas')?.params.meleeHit as string[]
+  check(hitSkills.includes('sword') && hitSkills.includes('one_handed') && hitSkills.includes('eye_of_mind'), 'hit formula reads sword, one_handed, eye of mind')
+  check((loaded.tuning.get('formulas')?.params.meleeDamage as string[]).includes('tactics'), 'damage formula reads tactics')
+  check((loaded.tuning.get('formulas')?.params.defense as string[]).includes('strategy'), 'defense formula reads strategy')
   check(containSprite(100, 80, 256, 256).width === 100, 'portrait is not upscaled')
   check(uniformPortraitScale([{ width: 256, height: 256 }], 1280, 720) === 1, 'one small box needs no scale')
   check(uniformPortraitScale([{ width: 712, height: 640 }, { width: 712, height: 640 }], 800, 400) < 1, 'two huge boxes scale down')
@@ -645,6 +649,8 @@ function main() {
   check(weapon, 'knife')
   const old = weapon.params.attack
   weapon.params.attack = 50
+  g.player.skills.sword = { level: 1, xp: 0 }
+  g.player.skills.tactics = { level: 1, xp: 0 }
   g.reviveDeer()
   const deer = g.findEntity('deer')!
   deer.hp = 100
@@ -997,7 +1003,7 @@ function main() {
   g.perform(`fill_barrel:brew_berry_wine:${barrels[1].uid}`)
   const joined = g.snapshot().brews.find((row) => row.recipe === 'brew_berry_wine')
   check(joined && joined.brewing === 2 && joined.queued === 0 && joined.progress === 0, `two barrels joined ${JSON.stringify(joined)}`)
-  check(hasLog(g, '醇造開始') && hasLog(g, '今の回に参加'), 'cycle start and join are logged')
+  check(hasLog(g, '醸造開始') && hasLog(g, '今の回に参加'), 'cycle start and join are logged')
   g.advance(80)
   const midBrew = g.snapshot().brews.find((row) => row.recipe === 'brew_berry_wine')
   check(midBrew && midBrew.progress > 0.3, `past the join window ${midBrew?.progress}`)
@@ -1006,11 +1012,11 @@ function main() {
   g.perform(`fill_barrel:brew_berry_wine:${barrels[2].uid}`)
   const queued = g.snapshot().brews.find((row) => row.recipe === 'brew_berry_wine')
   check(queued && queued.barrels === 3 && queued.brewing === 2 && queued.queued === 1, `third barrel waits ${JSON.stringify(queued)}`)
-  check(queued?.line.includes('ベリー樽 3') && queued.line.includes('醇造中2') && queued.line.includes('次回待ち1'), `brew panel ${queued?.line}`)
+  check(queued?.line.includes('ベリー樽 3') && queued.line.includes('醸造中2') && queued.line.includes('次回待ち1'), `brew panel ${queued?.line}`)
   check(hasLog(g, '次回待ち'), 'queue is logged')
   g.advance(160)
   check(g.count('stash', 'berry_wine') === 2, `first cycle delivers two wines (${g.count('stash', 'berry_wine')})`)
-  check(hasLog(g, '醇造完了') && hasLog(g, '収納'), 'completion and delivery are logged')
+  check(hasLog(g, '醸造完了') && hasLog(g, '収納'), 'completion and delivery are logged')
   const next = g.snapshot().brews.find((row) => row.recipe === 'brew_berry_wine')
   check(next && next.brewing === 1 && next.queued === 0 && next.progress < 0.05, `queued barrel starts the next cycle ${JSON.stringify(next)}`)
   g.state.stash = g.state.stash.filter((s) => s.id !== 'berry_wine')
@@ -1023,9 +1029,83 @@ function main() {
   g.advance(1)
   check(g.count('stash', 'berry_wine') === 1, 'held wine moves when the stash has room')
 
+  g.give('player', 'hide', 1)
+  g.give('player', 'wood', 6)
+  g.give('player', 'stone', 2)
+  check(g.placeAt('workbench', 5, 0), 'workbench placed')
+  const bench = g.state.entities.find((e) => e.defId === 'workbench')
+  check(bench, 'workbench entity')
+  g.teleport('player', bench!.pos.x + 0.4, bench!.pos.z)
+  const craftXp = g.player.skills.craft.xp
+  g.perform(`craft:craft_underwear:${bench!.uid}`)
+  g.advance(10)
+  check(g.count('player', 'cloth_underwear') === 1, 'workbench crafts underwear')
+  check(g.player.skills.craft.xp === craftXp + 6, `crafting grants 6 xp (${g.player.skills.craft.xp})`)
+  check(g.equipGear('player', 'player', 'cloth_underwear'), 'equip underwear')
+  const worn = g.snapshot().actors.find((a) => a.id === 'player')!.equipment.slots.find((s) => s.id === 'underwear')
+  check(worn?.item === 'cloth_underwear' && worn.label === '下着', `underwear slot ${worn?.name}`)
+  g.perform(`craft:craft_shield:${bench!.uid}`)
+  g.advance(14)
+  g.teleport('companion', bench!.pos.x + 0.6, bench!.pos.z)
+  check(g.equipGear('player', 'companion', 'wooden_shield'), 'equip shield on the companion')
+  const shield = g.snapshot().actors.find((a) => a.id === 'companion')!.equipment.slots.find((s) => s.id === 'shield')
+  check(shield?.item === 'wooden_shield' && shield.label === '盾', 'companion shield slot')
+  check(g.unequipGear('player', 'underwear'), 'unequip underwear')
+  check(g.count('player', 'cloth_underwear') === 1, 'underwear returns to inventory')
+
+  g.leaveDungeon(true)
+  g.companion.traumatized = false
+  g.companion.traumaPoints = 0
+  g.companion.inParty = false
+  g.companion.abducted = false
+  for (const row of Object.values(g.player.skills)) {
+    row.level = 1
+    row.xp = 0
+  }
+  g.player.skills.sword.xp = 12
+  const resetOk = g.player.skills.one_handed.level === 1 && g.player.skills.eye_of_mind.level === 1 && g.player.skills.tactics.level === 1
+  check(resetOk, `levels after reset oh ${g.player.skills.one_handed.level} eye ${g.player.skills.eye_of_mind.level} tac ${g.player.skills.tactics.level}`)
+  near(g, 'cave_mouth')
+  g.perform('enter_cave')
+  g.companion.inParty = false
+  g.debugForceCombat()
+  const skillFight = live().combat
+  check(skillFight, 'formula fight starts')
+  if (skillFight) skillFight.enemyHp = 40
+  g.perform('combat_fight')
+  check((live().combat?.enemyHp ?? 0) > 0, 'enemy survives the first exchange')
+  const stillUp = live().combat
+  if (stillUp) stillUp.enemyHp = 1
+  g.perform('combat_fight')
+  check(!live().combat, 'second swing ends the fight')
+  check(g.player.skills.sword.level === 2, `sword leveled (${g.player.skills.sword.level} xp ${g.player.skills.sword.xp})`)
+  check(g.player.skills.one_handed.xp === 16, `one_handed L${g.player.skills.one_handed.level} xp ${g.player.skills.one_handed.xp}`)
+  check(Math.abs(g.player.skills.two_handed.xp) < 0.001, 'one-handed weapon does not train two_handed')
+  check(g.player.skills.tactics.level === 2 && g.player.skills.tactics.xp === 4, `tactics leveled from 3 uses (${g.player.skills.tactics.level} xp ${g.player.skills.tactics.xp})`)
+  check(g.player.skills.strategy.xp === 8, `strategy from being hit ${g.player.skills.strategy.xp}`)
+  check(hasLog(g, '経験 剣') && hasLog(g, '使用2'), 'battle end logs skill uses and xp')
+  check(hasLog(g, 'レベル2'), 'level up is logged')
+  g.leaveDungeon(true)
+  g.give('player', 'wood', 3)
+  g.teleport('player', bench!.pos.x + 0.4, bench!.pos.z)
+  g.perform(`craft:craft_wood_spear:${bench!.uid}`)
+  g.advance(14)
+  check(g.equipGear('player', 'player', 'wood_spear'), 'equip the two-handed spear')
+  const handed = g.player.skills.one_handed.xp
+  near(g, 'cave_mouth')
+  g.perform('enter_cave')
+  g.companion.inParty = false
+  g.debugForceCombat()
+  g.queueRolls([0.99])
+  const spearFight = live().combat
+  if (spearFight) spearFight.enemyHp = 1
+  g.perform('combat_fight')
+  check(g.player.skills.two_handed.xp === 8, `spear trains two_handed ${g.player.skills.two_handed.xp}`)
+  check(g.player.skills.one_handed.xp === handed, 'spear does not train one_handed')
+  g.leaveDungeon(true)
+
   const snap = JSON.parse(JSON.stringify(g.snapshot())) as { mode: string; dataFiles: unknown[]; actors: { needs: unknown }[]; brews: unknown[] }
   check(snap.mode === 'field' && snap.dataFiles && snap.actors[0].needs && Array.isArray(snap.brews), 'snapshot is json')
-  check(snap.mode === 'field' && snap.dataFiles && snap.actors[0].needs, 'snapshot is json')
   console.log('SMOKE OK')
 }
 

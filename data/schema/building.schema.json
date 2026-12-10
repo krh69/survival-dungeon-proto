@@ -39,7 +39,7 @@
             "color": { "type": "string" },
             "functions": {
               "type": "array",
-              "items": { "enum": ["sleep", "cook", "boil", "heat", "relief_bladder", "relief_bowels", "brew"] }
+              "items": { "enum": ["sleep", "cook", "boil", "heat", "relief_bladder", "relief_bowels", "brew", "craft"] }
             },
             "heatBonus": { "type": "number" },
             "heatRange": { "type": "number", "minimum": 0 },

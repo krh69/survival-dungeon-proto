@@ -16,7 +16,11 @@
         "hostile": false,
         "huntable": false,
         "bodyTemp": 36.6,
-        "equipment": { "weapon": "stone_knife", "armor": "traveler_clothes" },
+        "equipment": { "weapon": "stone_knife", "body": "traveler_clothes" },
+        "stats": { "str": 10, "int": 10, "pie": 10, "vit": 10, "agi": 10, "luk": 10 },
+        "traits": [],
+        "skills": ["one_handed", "two_handed", "sword", "eye_of_mind", "strategy", "tactics", "craft"],
+        "magic": [],
         "inventory": [
           { "id": "waterskin", "n": 1 },
           { "id": "escape_scroll", "n": 1 }

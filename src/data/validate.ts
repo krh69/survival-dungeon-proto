@@ -78,6 +78,8 @@ export function buildContent(raws: RawFile[], schemas: RawFile[]): Content {
     landscapes: new Map<string, Rec>(),
     skills: new Map<string, Rec>(),
     magics: new Map<string, Rec>(),
+    stats: new Map<string, Rec>(),
+    traits: new Map<string, Rec>(),
     buildings: new Map<string, Rec>(),
     objects: new Map<string, Rec>(),
     recipes: new Map<string, Rec>(),
@@ -103,6 +105,8 @@ export function buildContent(raws: RawFile[], schemas: RawFile[]): Content {
     'sizeClasses.json': buckets.sizeClasses,
     'skills.json': buckets.skills,
     'magic.json': buckets.magics,
+    'stats.json': buckets.stats,
+    'traits.json': buckets.traits,
     'npcs.json': 'chara',
     'player.json': 'chara',
     'buildings.json': buckets.buildings,
@@ -209,6 +213,8 @@ function expectedSchema(file: string): string {
   if (file === 'sizeClasses.json') return 'sizeClass.schema.json'
   if (file === 'skills.json') return 'skill.schema.json'
   if (file === 'magic.json') return 'magic.schema.json'
+  if (file === 'stats.json') return 'stat.schema.json'
+  if (file === 'traits.json') return 'trait.schema.json'
   if (file === 'npcs.json' || file === 'player.json') return 'chara.schema.json'
   if (file === 'balance.json') return 'tuning.schema.json'
   if (file === 'consumables.json') return 'consumable.schema.json'
@@ -283,9 +289,32 @@ function crossCheck(c: Content, errors: DataError[]) {
         if (!accepts.has(key)) errors.push(err('npcs.json', `contentsMl が容器の accepts にありません: ${key}`, rec.id))
       }
     }
-    const eq = rec.params.equipment as { weapon?: string; armor?: string } | undefined
-    if (eq?.weapon && !c.weapons.has(eq.weapon)) errors.push(err('player.json', `武器が未知です: ${eq.weapon}`, rec.id))
-    if (eq?.armor && !c.armor.has(eq.armor)) errors.push(err('player.json', `防具が未知です: ${eq.armor}`, rec.id))
+    const eq = rec.params.equipment as Record<string, unknown> | undefined
+    if (eq && typeof eq === 'object') {
+      for (const [slot, itemId] of Object.entries(eq)) {
+        if (typeof itemId !== 'string' || !itemId) continue
+        if (slot === 'weapon') {
+          const weapon = c.weapons.get(itemId)
+          if (!weapon) errors.push(err('player.json', `武器が未知です: ${itemId}`, rec.id))
+          else if (weapon.params.slot !== 'weapon') errors.push(err('player.json', `武器スロットではない: ${itemId}`, rec.id))
+        } else {
+          const armor = c.armor.get(itemId)
+          if (!armor) errors.push(err('player.json', `防具が未知です: ${itemId}`, rec.id))
+          else if (armor.params.slot !== slot && !(armor.params.slot === 'accessory' && (slot === 'accessory1' || slot === 'accessory2'))) {
+            errors.push(err('player.json', `${slot} に入らない: ${itemId}`, rec.id))
+          }
+        }
+      }
+    }
+    for (const id of Array.isArray(rec.params.traits) ? rec.params.traits : []) {
+      if (!c.traits.has(String(id))) errors.push(err('npcs.json', `特性が未知です: ${String(id)}`, rec.id))
+    }
+    for (const id of Array.isArray(rec.params.skills) ? rec.params.skills : []) {
+      if (!c.skills.has(String(id))) errors.push(err('npcs.json', `技能が未知です: ${String(id)}`, rec.id))
+    }
+    for (const id of Array.isArray(rec.params.magic) ? rec.params.magic : []) {
+      if (!c.magics.has(String(id))) errors.push(err('npcs.json', `魔法が未知です: ${String(id)}`, rec.id))
+    }
     for (const d of stacksOf(rec.params.drops)) refItem('npcs.json', rec, d.id, '/params/drops')
     if (rec.category === 'animal' && rec.params.huntable === true && stacksOf(rec.params.drops).length === 0) {
       errors.push(err('npcs.json', 'huntable な動物には drops が必要です', rec.id))
@@ -328,7 +357,11 @@ function crossCheck(c: Content, errors: DataError[]) {
     const fn = String(rec.params.stationFunction)
     if (!fnSet.has(fn)) errors.push(err('recipes.json', `stationFunction を持つ建物がありません: ${fn}`, rec.id))
     for (const s of stacksOf(rec.params.input)) refItem('recipes.json', rec, s.id, '/params/input')
-    for (const s of stacksOf(rec.params.output)) refItem('recipes.json', rec, s.id, '/params/output')
+    for (const s of stacksOf(rec.params.output)) {
+      if (!hasItem(s.id) && !c.weapons.has(s.id) && !c.armor.has(s.id)) {
+        errors.push(err('recipes.json', `出力が未知です: ${s.id}`, rec.id, '/params/output'))
+      }
+    }
     const liquid = rec.params.liquid as { from?: string; to?: string; id?: string } | undefined
     if (rec.category === 'brew') {
       const id = liquid?.id ?? ''
@@ -390,6 +423,30 @@ function crossCheck(c: Content, errors: DataError[]) {
     const size = rec.params.sizeClass
     if (typeof size !== 'string' || !c.sizeClasses.has(size)) {
       errors.push(err('races.json', `sizeClass が未知です: ${String(size)}`, rec.id, '/params/sizeClass'))
+    }
+  }
+  for (const rec of c.weapons.values()) {
+    if (rec.params.slot !== 'weapon') errors.push(err('weapons.json', 'slot は weapon です', rec.id, '/params/slot'))
+    if (rec.params.hands !== 1 && rec.params.hands !== 2) errors.push(err('weapons.json', 'hands は 1 か 2 です', rec.id, '/params/hands'))
+  }
+  const armorSlots = new Set(['shield', 'head', 'body', 'arms', 'legs', 'feet', 'accessory', 'underwear'])
+  for (const rec of c.armor.values()) {
+    if (!armorSlots.has(String(rec.params.slot))) errors.push(err('armor.json', `slot が不明です: ${String(rec.params.slot)}`, rec.id, '/params/slot'))
+  }
+  const formulas = c.tuning.get('formulas')
+  if (formulas) {
+    for (const [key, list] of Object.entries(formulas.params)) {
+      if (!Array.isArray(list)) continue
+      for (const id of list) {
+        if (!c.skills.has(String(id))) errors.push(err('balance.json', `式 ${key} の技能が未知です: ${String(id)}`, formulas.id, `/params/${key}`))
+      }
+    }
+  }
+  for (const rec of c.traits.values()) {
+    const add = rec.params.statAdd
+    if (!add || typeof add !== 'object') continue
+    for (const key of Object.keys(add as Record<string, unknown>)) {
+      if (!c.stats.has(key)) errors.push(err('traits.json', `能力が未知です: ${key}`, rec.id, '/params/statAdd'))
     }
   }
   for (const rec of c.charas.values()) {

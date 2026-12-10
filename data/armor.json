@@ -10,8 +10,31 @@
       "params": {
         "defense": 3,
         "equipSlot": "body",
-        "coldResist": 1
+        "slot": "body",
+        "coldResist": 1,
+        "stackMax": 5
       }
+    },
+    {
+      "id": "cloth_underwear",
+      "name": "布の下着",
+      "category": "underwear",
+      "flavor": "薄い肌着。防御はほぼない。",
+      "params": { "defense": 0, "equipSlot": "underwear", "slot": "underwear", "coldResist": 0, "stackMax": 5 }
+    },
+    {
+      "id": "wooden_shield",
+      "name": "木の盾",
+      "category": "shield",
+      "flavor": "板を組んだ小盾。",
+      "params": { "defense": 1, "equipSlot": "shield", "slot": "shield", "coldResist": 0, "stackMax": 5 }
+    },
+    {
+      "id": "leather_cap",
+      "name": "革の帽子",
+      "category": "head",
+      "flavor": "柔らかい革の帽子。",
+      "params": { "defense": 1, "equipSlot": "head", "slot": "head", "coldResist": 0, "stackMax": 5 }
     }
   ]
 }

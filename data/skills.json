@@ -8,6 +8,13 @@
       "category": "attack",
       "flavor": "その攻撃の攻撃力に attackMul を掛ける。",
       "params": { "attackMul": 1.5 }
-    }
+    },
+    { "id": "one_handed", "name": "片手", "category": "attack", "flavor": "片手の武器の振り。命中の式が読む。", "params": { "attackMul": 1 } },
+    { "id": "two_handed", "name": "両手", "category": "attack", "flavor": "両手の武器の振り。hands が 2 の武器は片手の代わりにこちらを読む。", "params": { "attackMul": 1 } },
+    { "id": "sword", "name": "剣", "category": "attack", "flavor": "刃の扱い。命中とダメージの式が読む。", "params": { "attackMul": 1 } },
+    { "id": "eye_of_mind", "name": "心眼", "category": "attack", "flavor": "隙を見る。命中と回避の式が読む。", "params": { "attackMul": 1 } },
+    { "id": "strategy", "name": "戦略", "category": "attack", "flavor": "受けの読み。防御の式が読む。", "params": { "attackMul": 1 } },
+    { "id": "tactics", "name": "戦術", "category": "attack", "flavor": "打ち合いの呼吸。ダメージと回避の式が読む。", "params": { "attackMul": 1 } },
+    { "id": "craft", "name": "製作", "category": "craft", "flavor": "作業台での製作と調理を終えると経験が入る。戦闘の式は読まない。", "params": { "attackMul": 1 } }
   ]
 }

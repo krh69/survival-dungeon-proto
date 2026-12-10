@@ -25,7 +25,7 @@
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
         "name": { "type": "string", "minLength": 1 },
-        "category": { "type": "string", "enum": ["cook", "process_liquid", "brew"] },
+        "category": { "type": "string", "enum": ["cook", "process_liquid", "brew", "craft"] },
         "flavor": { "type": "string", "minLength": 1 },
         "tags": { "type": "array", "items": { "type": "string" } },
         "params": { "type": "object" }
@@ -72,6 +72,24 @@
                       "all": { "type": "boolean" }
                     }
                   }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "category": { "const": "craft" } }, "required": ["category"] },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "additionalProperties": true,
+                "required": ["stationFunction", "minutes", "input", "output"],
+                "properties": {
+                  "stationFunction": { "const": "craft" },
+                  "minutes": { "type": "number", "minimum": 0 },
+                  "input": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/stack" } },
+                  "output": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/stack" } }
                 }
               }
             }

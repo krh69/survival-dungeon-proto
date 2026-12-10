@@ -110,13 +110,54 @@
     },
     {
       "id": "tune_brew",
-      "name": "醇造",
+      "name": "醸造",
       "category": "brew",
       "flavor": "同じレシピの樽は一つの醸造時間を共有する。進み具合がこの割合以下の仕込みは今の回に入る。",
       "params": {
         "joinProgress": 0.3,
         "loiterMinutes": 0.15,
         "loiterIntervalMin": 40
+      }
+    },
+    {
+      "id": "tune_growth",
+      "name": "成長",
+      "category": "growth",
+      "flavor": "能力10が基準。戦闘で式が読んだ技能だけが、戦闘の終わりに経験になる。",
+      "params": {
+        "statBase": 10,
+        "hpPerVit": 1.5,
+        "attackPerStr": 0.4,
+        "hitPerAgi": 0.3,
+        "hitPerLuk": 0.1,
+        "defensePerVit": 0.2,
+        "magicPerInt": 0.25,
+        "magicPerPie": 0.25,
+        "skillPerLevel": 0.08,
+        "hitPerSkillLevel": 1,
+        "defensePerSkillLevel": 1,
+        "evasionPerSkillLevel": 1,
+        "magicPerLevel": 0.1,
+        "xpPerUse": 8,
+        "xpToLevelBase": 20,
+        "xpCapPerBattle": 24,
+        "weakerTierStep": 0.25,
+        "minXpScale": 0.15,
+        "craftXp": 6
+      }
+    },
+    {
+      "id": "tune_formulas",
+      "name": "戦闘式",
+      "category": "formulas",
+      "flavor": "式が読む技能。one_handed は武器の hands が 2 なら two_handed として読む。同じ行動の中で同じ技能は一度だけ数える。",
+      "params": {
+        "meleeHit": ["sword", "one_handed", "eye_of_mind"],
+        "meleeDamage": ["sword", "tactics"],
+        "defense": ["strategy"],
+        "evasion": ["eye_of_mind", "tactics"],
+        "spellHit": ["eye_of_mind", "strategy"],
+        "spellPower": ["strategy"]
       }
     }
   ]

@@ -1,0 +1,20 @@
+{
+  "format": "trait",
+  "formatVersion": 1,
+  "records": [
+    {
+      "id": "steady",
+      "name": "安定",
+      "category": "trait",
+      "flavor": "体が崩れにくい。耐久が1高い。",
+      "params": { "statAdd": { "vit": 1 } }
+    },
+    {
+      "id": "quick",
+      "name": "俊敏",
+      "category": "trait",
+      "flavor": "手足が軽い。敏捷が1高い。",
+      "params": { "statAdd": { "agi": 1 } }
+    }
+  ]
+}

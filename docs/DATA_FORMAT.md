@@ -158,7 +158,7 @@ This file sits above the NPC file. A race is base stats, not someone you meet.
 | `hitBonus` | number | Base hit bonus. |
 | `sizeClass` | string | Id in `sizeClasses.json`. The portrait box. An NPC `params.sizeClass` overrides it. |
 
-Sample: `goblin` / ゴブリン (hp 8, attack 3, defense 1, hitBonus 1, sizeClass `small`). `ant` is `medium` and `porx` is `large`; those two defaults are provisional.
+Sample: `goblin` / ゴブリン (hp 8, attack 3, defense 1, hitBonus 1, sizeClass `small`). `porx` is `medium`. `ant` is `medium` and that default is provisional.
 
 ## sizeClasses.json — format `sizeClass`
 
@@ -196,7 +196,7 @@ A new effect kind needs a schema change and a core branch. Pointing a new monste
 | `cost` | `{id,n}[]` | Consumables removed when placed. |
 | `occupies` | `floor` \| `edge` \| `cell` | Grid layer. Floors stack under furniture. Walls use an edge. |
 | `shape`, `color` | string | Presentation. |
-| `functions` | string[] | What the piece can do. Vocabulary: `sleep`, `cook`, `boil`, `heat`, `relief_bladder`, `relief_bowels`, `brew`. |
+| `functions` | string[] | What the piece can do. Vocabulary: `sleep`, `cook`, `boil`, `heat`, `relief_bladder`, `relief_bowels`, `brew`, `craft`. |
 | `heatBonus`, `heatRange` | number | Required if `functions` contains `heat`. Added to perceived temperature inside `heatRange` metres. The strongest fire wins; they do not add. |
 | `fuelItem` | string | Consumable burned to light a heat piece. |
 | `fuelMinutesPerItem` | number | Game minutes one fuel item burns. |
@@ -222,6 +222,7 @@ Samples: `berry_bush` / 茂み, `tree` / 木, `rock` / 岩, `pond` / 水辺, `ca
 | category | Required params | Meaning |
 | --- | --- | --- |
 | `cook` | `stationFunction`, `minutes`, `requireLit`, `input`, `output` | Turns item stacks into item stacks at a building whose `functions` include `stationFunction`. |
+| `craft` | `stationFunction` (`craft`), `minutes`, `input`, `output` | Same input/output shape as cooking, at a workbench. Output may be a weapon or armor id. |
 | `process_liquid` | `stationFunction`, `minutes`, `requireLit`, `liquid.from`, `liquid.to`, `liquid.all` | Moves millilitres in the actor's container. `all: true` moves the whole amount. |
 | `brew` | `stationFunction` (`brew`), `minutes`, `liquid.id`, `liquid.ml`, `input`, `output`, optional `panelName` | One shared cycle per recipe for every barrel of that recipe. See below. |
 
@@ -233,7 +234,7 @@ Barrels are buildings. Filling one barrel, from the actor's inventory and waters
 
 `balance.json` category `brew` `joinProgress` (0.3) is the acceptance window. A fill at progress `<= joinProgress` joins the current cycle. A later fill is queued for the next cycle. Output count is `floor` of each pooled input divided by the recipe amount. Remainder stays in the pool and is never deleted. On completion the whole output is added to the shared stash in one step. If the stash is missing or the stack is full, the overflow stays on the recipe (`held`) until space exists. The companion may walk to a barrel and loiter `loiterMinutes` (0.15 game minutes) when `loiterIntervalMin` (40) has passed. That loiter does not move items.
 
-`getState().brews[]` is `{ recipe, name, barrels, brewing, queued, progress, line }`. `progress` is 0..1. The line looks like `ベリー樽 3　醇造中2・次回待ち1　33%`.
+`getState().brews[]` is `{ recipe, name, barrels, brewing, queued, progress, line }`. `progress` is 0..1. The line looks like `ベリー樽 3　醸造中2・次回待ち1　33%`.
 
 ## needs.json — format `need`
 
@@ -300,6 +301,20 @@ One record per category. The core selects by category.
 | `penalty` | `abductedMoveMul`, `reviveHpRatio`, `reviveNeedFloor`, `reviveFatigueMax`, `reviveUrgeMax`, `reviveBodyTemp` |
 | `trauma` | `pointsOnAcquire` (100), `maxPoints` (100), `bedPerHour` (8), `groundPerHour` (3) |
 | `brew` | `joinProgress` (0.3), `loiterMinutes` (0.15), `loiterIntervalMin` (40) |
+| `growth` | Attribute rates and skill XP. See below. |
+| `formulas` | Skill ids read by `meleeHit`, `meleeDamage`, `defense`, `evasion`, `spellHit`, `spellPower`. |
+
+## Equipment slots
+
+Weapons require `params.slot = "weapon"` and `params.hands` 1 or 2. Armor `params.slot` is `shield`, `head`, `body`, `arms`, `legs`, `feet`, `accessory`, or `underwear`. The actor's equipment object uses those keys, except accessory items occupy `accessory1` and `accessory2`. Labels: 武器, 盾, 頭, 胴, 腕, 脚, 足, 装飾品1, 装飾品2, 下着.
+
+`stats.json` holds STR, INT, PIE, VIT, AGI, LUK. A chara `params.stats` map overrides the default 10. `traits.json` `params.statAdd` adds to those stats. `params.skills` and `params.magic` are id lists that start at level 1 with 0 XP.
+
+## Combat formulas and skill XP
+
+`balance.json` category `formulas` lists the skill ids each formula reads. There is no per-weapon `trains` list. While resolving an action the core reads exactly those skills. `one_handed` in a list means the weapon style: `hands: 2` reads `two_handed` instead. A skill is counted once per actor per action even if two formulas in that action both name it. Defense and evasion are read when that actor is struck.
+
+At battle end the core turns each skill's use count into XP: `min(xpCapPerBattle, uses * xpPerUse * scale)`, with `scale` clamped from the gap between that skill's level and the enemy tier. The log is one line per skill (`経験`, use count, XP, scale) and a separate line on level-up. Cooking and crafting grant `craftXp` to the `craft` skill when the recipe finishes. Spell formulas are validated; no combat command casts a spell yet, so they do not accumulate uses.
 
 ## dungeon.json — format `dungeon`
 

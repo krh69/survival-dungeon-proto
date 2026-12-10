@@ -13,7 +13,27 @@
         "range": 2.2,
         "cooldownSec": 0.55,
         "damageType": "slash",
-        "equipSlot": "hand"
+        "equipSlot": "hand",
+        "slot": "weapon",
+        "hands": 1,
+        "stackMax": 5
+      }
+    },
+    {
+      "id": "wood_spear",
+      "name": "木の槍",
+      "category": "melee",
+      "flavor": "両手で構える長い槍。作業台で木から削る。",
+      "params": {
+        "attack": 5,
+        "hitBonus": 1,
+        "range": 2.8,
+        "cooldownSec": 0.7,
+        "damageType": "pierce",
+        "equipSlot": "hand",
+        "slot": "weapon",
+        "hands": 2,
+        "stackMax": 5
       }
     }
   ]

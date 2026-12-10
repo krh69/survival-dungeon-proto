@@ -122,13 +122,26 @@
       "id": "barrel",
       "name": "樽",
       "category": "barrel",
-      "flavor": "醇造の樽。同じレシピの樽は一つの醸造時間を共有し、できた酒は荷物へまとめて入る。",
+      "flavor": "醸造の樽。同じレシピの樽は一つの醸造時間を共有し、できた酒は荷物へまとめて入る。",
       "params": {
         "cost": [{ "id": "wood", "n": 4 }],
         "occupies": "cell",
         "shape": "barrel",
         "color": "#8a5a2b",
         "functions": ["brew"]
+      }
+    },
+    {
+      "id": "workbench",
+      "name": "作業台",
+      "category": "station",
+      "flavor": "武器や防具を組む台。調理の火は要らない。",
+      "params": {
+        "cost": [{ "id": "wood", "n": 3 }, { "id": "stone", "n": 2 }],
+        "occupies": "cell",
+        "shape": "workbench",
+        "color": "#8d6a43",
+        "functions": ["craft"]
       }
     }
   ]
